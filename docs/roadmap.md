@@ -81,7 +81,7 @@ parallel with everything else.
 - [ ] The runner-friendly loop of PL1: non-blocking pump or a per-frame callback, events as data,
       errors as values; focus, minimize, restore; the per-user data directory
 - [ ] Cursor visibility and grab (fly camera); clipboard text (later, E3)
-- [ ] Decision in the platform: `winit` or own backends (DECISIONS #6 proposes `winit`)
+- [x] Decision in the platform: `winit` behind the platform's own API (platform DECISIONS #3)
 
 **pragma.component-input** (= its M1)
 - [ ] Keyboard and mouse state from platform events: pressed, just pressed, released, mouse
