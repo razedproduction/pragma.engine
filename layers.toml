@@ -1,0 +1,34 @@
+# Workspace layers. A crate may depend only on crates of a strictly lower layer.
+# Exceptions go into [allow], each with an entry in DECISIONS.md.
+# Checked by: python tools/audit_workspace.py .
+#
+# pragma.core and pragma_ecs (from crates.io), the runtime, the components and the editor library
+# sit below every layer here. Integration modules reach their own component only; the assembly
+# reaches every integration module; the binaries reach the assembly (DECISIONS.md #1, #2, #9).
+
+# Crates where unsafe is allowed. Empty (DECISIONS.md #9).
+unsafe_allowed = []
+
+[crates]
+pragma_engine_core = 0          # errors, re-exports of pragma_core and pragma_ecs; later DebugDraw (E1)
+pragma_engine      = 2          # the assembly: the app with its modules, the facade
+# pragma_engine_platform = 1    # the platform runner on the main thread (stage E1)
+# pragma_engine_input    = 1    # input state as resources (E1)
+# pragma_engine_renderer = 1    # extract into SceneCommands, the render stage, DebugDraw (E1)
+# pragma_engine_physics  = 1    # bodies from components, one step per FixedUpdate, debug draw (E1)
+# pragma_engine_ui       = 1    # UiInput from FrameInput, UiOutput to the renderer (E2)
+# pragma_engine_assets   = 1    # requests, completions through FrameInput, hot reload (E4)
+# pragma_engine_audio    = 1    # listeners and emitters (after E4)
+# sandbox                = 3    # binary: the visual debugging scene (E1)
+# pragma-editor          = 3    # binary: the editor (E3)
+# pragma-player          = 3    # binary: the game without the editor (E4)
+
+[allow]
+
+# The `unsafe` budget: the exact number of occurrences of the keyword in a file's code and the
+# decisions that allowed them. Growth only with a new entry in DECISIONS.md.
+[unsafe_budget]
+
+# Deliberately accepted exceptions to the "no C/C++" rule.
+[purity.accepted]
+generator = "via pragma_core -> pragma_sync -> loom, only under cfg(loom) (pragma.core DECISIONS #7, #12); never reaches users' binaries"

@@ -1,0 +1,50 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+authors = ["razed <razed.production@yandex.ru>"]
+repository = "https://github.com/razedproduction/pragma.engine"
+keywords = ["gamedev", "engine", "editor", "pragma"]
+categories = ["game-development", "game-engines"]
+
+[workspace.dependencies]
+# Internal crates: exact versions (lockstep), as in the other pragma repositories (DECISIONS.md #9).
+pragma_engine_core = { path = "crates/pragma_engine_core", version = "=0.0.1" }
+
+# The published foundation of the ecosystem. The runtime, the components and the editor join the
+# tree with the stage that uses them, as their slices land (DECISIONS.md #10, docs/roadmap.md).
+pragma_core = "1.1.0"
+pragma_ecs = "1.0.2"
+
+# External - pure Rust only (deny.toml).
+thiserror = "2.0.21"
+
+[workspace.lints.rust]
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "warn"
+dbg_macro = "deny"
+undocumented_unsafe_blocks = "deny"
+arithmetic_side_effects = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[profile.bench]
+debug = true

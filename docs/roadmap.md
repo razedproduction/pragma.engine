@@ -60,9 +60,10 @@ parallel with everything else.
 ## E0 — Foundations
 
 **pragma.engine**
-- [ ] Workspace and CI with the siblings' rules (DECISIONS #8); crates: `pragma_engine` (the app
-      assembly), `pragma_engine_<component>` as their slices land, binaries `sandbox`,
-      `pragma-editor`, `pragma-player`
+- [x] Workspace and CI with the siblings' rules (DECISIONS #8, #9): `pragma_engine_core`, the
+      `pragma_engine` facade; the integration modules and the binaries `sandbox`,
+      `pragma-editor`, `pragma-player` join with their stages (`layers.toml`)
+- [ ] CI access to the private sibling repositories (DECISIONS #10), before the first one joins
 - [ ] Example `clear`: a platform window and a `pragma_rhi` surface cleared every frame, resize
       and minimize handled
 

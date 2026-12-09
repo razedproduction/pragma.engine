@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Design documents
+    url: https://github.com/razedproduction/pragma.engine/blob/main/docs/roadmap.md
+    about: The editor-first roadmap across the pragma repositories.

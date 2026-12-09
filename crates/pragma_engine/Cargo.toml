@@ -1,0 +1,19 @@
+[package]
+name = "pragma_engine"
+description = "The pragma engine: the runtime, the components and the editor assembled into one application"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+# The engine is an application, not a library on crates.io (DECISIONS.md #9).
+publish = false
+
+[dependencies]
+pragma_engine_core = { workspace = true }
+
+[lints]
+workspace = true

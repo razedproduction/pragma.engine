@@ -11,8 +11,8 @@ runtime and the editor stay libraries that never depend on this repository (DECI
 
 ## Status
 
-**M0: planning.** The first goal is a **minimal working editor** to debug the components
-visually. The way there is in the [roadmap](docs/roadmap.md): thin **editor slices** of each
+**M0: repository foundation.** The workspace and CI are in place. The first goal is a
+**minimal working editor** to debug the components visually. The way there is in the [roadmap](docs/roadmap.md): thin **editor slices** of each
 component, taken from their own milestones ahead of order, assembled and checked here.
 
 ## The pragma ecosystem
@@ -35,6 +35,15 @@ plugins                            pragma.plugins-characters, pragma.plugins-veh
 
 - [Roadmap](docs/roadmap.md): the editor-first plan across the repositories
 - [Decision log](DECISIONS.md)
+
+## Building
+
+```bash
+cargo test --workspace --all-features
+```
+
+The toolchain is pinned in `rust-toolchain.toml` (1.99.0); the minimum supported Rust version is
+1.88, as in the siblings. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full check list.
 
 ## Reliability
 
