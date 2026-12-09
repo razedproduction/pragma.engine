@@ -3,8 +3,22 @@
 The goal of the first stage is a **minimal working editor** in which the components can be
 debugged visually (DECISIONS #3). Every component contributes an **editor slice**: items of its
 own milestones pulled ahead of order, with the final shape of the public API and the full rules
-of its repository. Each slice is added to that repository's roadmap and done by its process
-(upstream first, as runtime DECISIONS #35).
+of its repository. Each slice is in that repository's roadmap and done by its process (upstream
+first, as runtime DECISIONS #35):
+
+| Repository | Where the slice is |
+|---|---|
+| pragma.component-ecs | `docs/roadmap.md`, 1.1.0 (E1–E4; E1 first) |
+| pragma.component-math | `docs/roadmap.md`, "Editor slice" |
+| pragma.component-platform | `docs/roadmap.md`, M1 |
+| pragma.component-input | `docs/roadmap.md`, M1 |
+| pragma.component-runtime | `docs/roadmap.md`, "Editor slice" |
+| pragma.component-renderer | `docs/roadmap.md`, "Editor slice" R1–R3 |
+| pragma.component-ui | `docs/roadmap.md`, "Editor slice" U1–U5 |
+| pragma.component-editor | `docs/roadmap.md`, M1–M2 |
+
+This document is the overview; where it and a repository's roadmap differ, the repository's
+roadmap is the source.
 
 Legend: ✅ done · 🚧 in progress · 📋 planned
 
@@ -61,14 +75,14 @@ parallel with everything else.
 - [ ] M2: quaternions, matrices, projections, `Affine2`
 - [ ] From M3: `Aabb`, `Ray`, ray/box and ray/sphere tests (picking, gizmos)
 
-**pragma.component-platform** (slice; the repository has no roadmap yet)
+**pragma.component-platform** (= its M1)
 - [ ] Windows: create, resize, minimize, close; DPI and scale factor; `raw-window-handle`
 - [ ] The runner-friendly loop of PL1: non-blocking pump or a per-frame callback, events as data,
       errors as values; focus, minimize, restore; the per-user data directory
 - [ ] Cursor visibility and grab (fly camera); clipboard text (later, E3)
 - [ ] Decision in the platform: `winit` or own backends (DECISIONS #6 proposes `winit`)
 
-**pragma.component-input** (slice; no roadmap yet)
+**pragma.component-input** (= its M1)
 - [ ] Keyboard and mouse state from platform events: pressed, just pressed, released, mouse
       delta, wheel, text input events for the UI
 - [ ] Gamepads and action maps later (not needed by the editor)
