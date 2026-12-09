@@ -12,6 +12,7 @@ first, as runtime DECISIONS #35):
 | pragma.component-math | `docs/roadmap.md`, "Editor slice" |
 | pragma.component-platform | `docs/roadmap.md`, M1 |
 | pragma.component-input | `docs/roadmap.md`, M1 |
+| pragma.component-assets | `docs/roadmap.md`, M1 (stage E4) |
 | pragma.component-runtime | `docs/roadmap.md`, "Editor slice" |
 | pragma.component-renderer | `docs/roadmap.md`, "Editor slice" R1–R3 |
 | pragma.component-ui | `docs/roadmap.md`, "Editor slice" U1–U5 |
@@ -197,7 +198,7 @@ edited in the inspector, and every change can be undone; the log shows `tracing`
 - [ ] runtime, from M4: scenes in the text encoding, save and load (no prefabs or migrations
       yet); snapshots for the play mode (state restored on stop)
 - [ ] editor: add and remove components and entities, duplicate, reparent by drag and drop
-- [ ] assets slice: a VFS over a directory, glTF meshes and PNG images, async loads with ids,
+- [ ] assets M1: a VFS over a directory, glTF meshes and PNG images, async loads with ids,
       hot reload notifications (runtime AS1)
 - [ ] runtime, from M4: `FrameInput` recording and replay; the editor's timeline to scrub
       through recorded frames
