@@ -32,7 +32,7 @@ pragma.engine (this repository)   pragma-editor, pragma-player, sandbox, example
   ├─ pragma.component-rhi          GPU abstraction over wgpu (Vulkan, D3D12)
   ├─ pragma.component-ecs          World, queries, systems, schedules
   └─ pragma.core                   thread pool, frame graph, async tasks
-plugins                            pragma.plugins-characters, pragma.plugins-vehicles, …
+plugins                            Soma (pragma.plugins-characters), Kinesis (pragma.plugins-vehicles), …
 ```
 
 ## Design
