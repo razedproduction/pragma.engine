@@ -32,3 +32,5 @@ pragma_engine      = 2          # the assembly: the app with its modules, the fa
 # Deliberately accepted exceptions to the "no C/C++" rule.
 [purity.accepted]
 generator = "via pragma_core -> pragma_sync -> loom, only under cfg(loom) (pragma.core DECISIONS #7, #12); never reaches users' binaries"
+wayland-backend = "via pragma_platform -> winit's Wayland backend: `cc` is a build dependency, run only under its `log` feature, which is off; libwayland is loaded at run time (platform DECISIONS #10, #11)"
+android-activity = "via pragma_platform -> winit, a dependency for Android targets only: not built on the supported targets (platform DECISIONS #11)"

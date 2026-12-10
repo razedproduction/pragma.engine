@@ -8,7 +8,7 @@ first, as runtime DECISIONS #35):
 
 | Repository | Where the slice is |
 |---|---|
-| pragma.component-ecs | `docs/roadmap.md`, 1.1.0 (E1–E4; E1 first) |
+| pragma.component-ecs | `docs/roadmap.md`, 1.1.0 (E1, released) and 1.2.0 (E2–E4) |
 | pragma.component-math | `docs/roadmap.md`, "Editor slice" |
 | pragma.component-platform | `docs/roadmap.md`, M1 |
 | pragma.component-input | `docs/roadmap.md`, M1 |
@@ -25,7 +25,7 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 
 | Stage | What you see | Status |
 |---|---|---|
-| E0 | Foundations: a window cleared by the RHI from this repository | 📋 |
+| E0 | Foundations: a window cleared by the RHI from this repository | 🚧 |
 | E1 | **Sandbox**: an ECS scene of primitives, a free camera, a grid, `DebugDraw`, physics debug | 📋 |
 | E2 | **First UI**: immediate debug panels in the sandbox (frame stats, toggles, play/pause/step) | 📋 |
 | E3 | **Editor shell**: viewport, hierarchy, inspector, log, docking, selection, picking, gizmo, undo | 📋 |
@@ -63,44 +63,46 @@ parallel with everything else.
 - [x] Workspace and CI with the siblings' rules (DECISIONS #8, #9): `pragma_engine_core`, the
       `pragma_engine` facade; the integration modules and the binaries `sandbox`,
       `pragma-editor`, `pragma-player` join with their stages (`layers.toml`)
-- [ ] CI access to the private sibling repositories (DECISIONS #10), before the first one joins
-- [ ] Example `clear`: a platform window and a `pragma_rhi` surface cleared every frame, resize
-      and minimize handled
+- [x] CI access to the private sibling repositories (DECISIONS #10, #11): the secret
+      `PRAGMA_READ_TOKEN` and a git URL rewrite in every job (the owner adds the secret)
+- [x] Example `clear`: a platform window and a `pragma_rhi` surface cleared every frame, resize
+      and minimize handled; in CI on Win32 (WARP), X11 and Wayland (lavapipe)
 
 **pragma.component-ecs**
-- [ ] E1: schedule option without the automatic event update, `World::update_events` (blocks
-      runtime M1; issue ecs#14)
-- [ ] E2: per-system enable flag (wanted by the editor's pause of single modules; issue ecs#15)
+- [x] E1: schedule option without the automatic event update, `World::update_events` (blocks
+      runtime M1; issue ecs#14; ecs PR #18)
+- [ ] E2: per-system enable flag (wanted by the editor's pause of single modules; issue ecs#15);
+      moved to ecs 1.2.0 with E3–E4 (1.1.0 released with E1 only)
 
 **pragma.component-math** (slice = M1, M2 and a part of M3)
-- [ ] M1: the scalar layer, vectors, `Rect`
+- [x] M1: the scalar layer, vectors, `Rect` (math PR #3)
 - [ ] M2: quaternions, matrices, projections, `Affine2`
 - [ ] From M3: `Aabb`, `Ray`, ray/box and ray/sphere tests (picking, gizmos)
 
-**pragma.component-platform** (= its M1)
-- [ ] Windows: create, resize, minimize, close; DPI and scale factor; `raw-window-handle`
-- [ ] The runner-friendly loop of PL1: non-blocking pump or a per-frame callback, events as data,
+**pragma.component-platform** (= its M1; platform PR #2)
+- [x] Windows: create, resize, minimize, close; DPI and scale factor; `raw-window-handle`
+- [x] The runner-friendly loop of PL1: non-blocking pump or a per-frame callback, events as data,
       errors as values; focus, minimize, restore; the per-user data directory
-- [ ] Cursor visibility and grab (fly camera); clipboard text (later, E3)
+- [x] Cursor visibility and grab (fly camera); clipboard text later (platform M2, E3)
 - [x] Decision in the platform: `winit` behind the platform's own API (platform DECISIONS #3)
 
-**pragma.component-input** (= its M1)
+**pragma.component-input** (= its M1; in progress, branch `claude/input-m1`)
 - [ ] Keyboard and mouse state from platform events: pressed, just pressed, released, mouse
       delta, wheel, text input events for the UI
 - [ ] Gamepads and action maps later (not needed by the editor)
 
-**pragma.component-runtime** (= M1)
-- [ ] `App`, modules and their graph, phases on `pragma_ecs` schedules, time and clocks, fixed
+**pragma.component-runtime** (= M1; runtime PR #3, release 0.1.0 in PR #4)
+- [x] `App`, modules and their graph, phases on `pragma_ecs` schedules, time and clocks, fixed
       step, the headless runner, `RuntimeReport`
 - [ ] A runner hook for the engine's platform runner (the runner itself is
       `pragma_engine_platform` here, DECISIONS #2)
 
-**pragma.component-ui** (U1, headless)
-- [ ] From M1: geometry and color, ids, the node tree, behaviors, `UiCommands`, `UiInput`,
+**pragma.component-ui** (U1, headless; ui PR #2)
+- [x] From M1: geometry and color, ids, the node tree, behaviors, `UiCommands`, `UiInput`,
       `UiOutput`, `UiReport`, the transactional `Cx`, panic containment, `Ui::frame` skeleton,
       `UiTester`
-- [ ] Proposal for the UI repository: the reactive runtime (signals, memos, effects) may follow
-      the immediate facade, since the editor slice uses only the facade; decided there
+- [x] Proposal for the UI repository: the reactive runtime (signals, memos, effects) may follow
+      the immediate facade, since the editor slice uses only the facade; accepted (ui DECISIONS #56)
 
 ## E1 — Sandbox
 

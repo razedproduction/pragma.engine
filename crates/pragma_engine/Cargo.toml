@@ -15,5 +15,11 @@ publish = false
 [dependencies]
 pragma_engine_core = { workspace = true }
 
+# The `clear` example of stage E0; the platform and the RHI become dependencies of the integration
+# modules in E1 (docs/roadmap.md).
+[dev-dependencies]
+pragma_platform = { workspace = true }
+pragma_rhi = { workspace = true }
+
 [lints]
 workspace = true
