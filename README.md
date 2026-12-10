@@ -28,7 +28,7 @@ pragma.engine (this repository)   pragma-editor, pragma-player, sandbox, example
   ├─ pragma.component-editor       editor library: model, commands, panels, tools
   ├─ pragma.component-runtime      App, modules, frame loop, transforms, scenes, supervisor
   ├─ components                    platform, input, assets, renderer, physics, audio, ui, math,
-  │                                animation, ai
+  │                                animation (Choreia), ai
   ├─ pragma.component-rhi          GPU abstraction over wgpu (Vulkan, D3D12)
   ├─ pragma.component-ecs          World, queries, systems, schedules
   └─ pragma.core                   thread pool, frame graph, async tasks
