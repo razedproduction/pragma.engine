@@ -25,7 +25,7 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 
 | Stage | What you see | Status |
 |---|---|---|
-| E0 | Foundations: a window cleared by the RHI from this repository | 🚧 |
+| E0 | Foundations: a window cleared by the RHI from this repository | ✅ |
 | E1 | **Sandbox**: an ECS scene of primitives, a free camera, a grid, `DebugDraw`, physics debug | 📋 |
 | E2 | **First UI**: immediate debug panels in the sandbox (frame stats, toggles, play/pause/step) | 📋 |
 | E3 | **Editor shell**: viewport, hierarchy, inspector, log, docking, selection, picking, gizmo, undo | 📋 |
@@ -76,7 +76,7 @@ parallel with everything else.
 
 **pragma.component-math** (slice = M1, M2 and a part of M3)
 - [x] M1: the scalar layer, vectors, `Rect` (math PR #3)
-- [ ] M2: quaternions, matrices, projections, `Affine2`
+- [ ] M2: quaternions, matrices, projections, `Affine2` (in progress, branch `claude/math-m2`)
 - [ ] From M3: `Aabb`, `Ray`, ray/box and ray/sphere tests (picking, gizmos)
 
 **pragma.component-platform** (= its M1; platform PR #2)
@@ -86,8 +86,8 @@ parallel with everything else.
 - [x] Cursor visibility and grab (fly camera); clipboard text later (platform M2, E3)
 - [x] Decision in the platform: `winit` behind the platform's own API (platform DECISIONS #3)
 
-**pragma.component-input** (= its M1; in progress, branch `claude/input-m1`)
-- [ ] Keyboard and mouse state from platform events: pressed, just pressed, released, mouse
+**pragma.component-input** (= its M1; input PR #1)
+- [x] Keyboard and mouse state from platform events: pressed, just pressed, released, mouse
       delta, wheel, text input events for the UI
 - [ ] Gamepads and action maps later (not needed by the editor)
 
