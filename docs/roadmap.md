@@ -25,7 +25,7 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 
 | Stage | What you see | Status |
 |---|---|---|
-| E0 | Foundations: a window cleared by the RHI from this repository | 📋 |
+| E0 | Foundations: a window cleared by the RHI from this repository | 🚧 |
 | E1 | **Sandbox**: an ECS scene of primitives, a free camera, a grid, `DebugDraw`, physics debug | 📋 |
 | E2 | **First UI**: immediate debug panels in the sandbox (frame stats, toggles, play/pause/step) | 📋 |
 | E3 | **Editor shell**: viewport, hierarchy, inspector, log, docking, selection, picking, gizmo, undo | 📋 |
@@ -68,12 +68,12 @@ parallel with everything else.
       and minimize handled
 
 **pragma.component-ecs**
-- [ ] E1: schedule option without the automatic event update, `World::update_events` (blocks
-      runtime M1; issue ecs#14)
+- [x] E1: schedule option without the automatic event update, `World::update_events` (blocks
+      runtime M1; issue ecs#14; ecs PR #18)
 - [ ] E2: per-system enable flag (wanted by the editor's pause of single modules; issue ecs#15)
 
 **pragma.component-math** (slice = M1, M2 and a part of M3)
-- [ ] M1: the scalar layer, vectors, `Rect`
+- [x] M1: the scalar layer, vectors, `Rect` (math PR #3)
 - [ ] M2: quaternions, matrices, projections, `Affine2`
 - [ ] From M3: `Aabb`, `Ray`, ray/box and ray/sphere tests (picking, gizmos)
 
