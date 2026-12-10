@@ -213,6 +213,27 @@ catching panics), M5 (settings, pacing); renderer clustered lighting, PBR tiers,
 lighting, effects; UI PSS, animation, accessibility, localization, bidi; audio, AI, animation;
 the character and vehicle plugins; physics M1 and beyond (they continue in parallel).
 
+## Ideas (not planned)
+
+Ideas the owner has mentioned for later. They are **not decisions and not planned work**: nothing
+here is scheduled, and each needs its own decisions before it becomes a stage.
+
+### Scripting and a built-in IDE (idea, 2026-12-10)
+
+A script editor in the editor, as in Godot: writing scripts for objects comfortably inside
+`pragma-editor`. Open questions, deferred by the owner:
+
+- **The language**: an own language in the spirit of GDScript, an embeddable pure-Rust language
+  (Rune, Rhai), Rust with hot reload, or WebAssembly on a pure-Rust interpreter.
+- **External editors**: whether the language analyzer is also an LSP server for VS Code and others.
+
+A possible shape, if it goes ahead: a new component `pragma.component-script` (language, compiler,
+VM, analyzer; headless), the IDE panels in pragma.component-editor (code editor, files,
+diagnostics, debugger, hot reload), and `pragma_engine_script` here. Constraints from the
+ecosystem: pure Rust (Lua is banned as C), deterministic scripts (replays, Moment Replay),
+isolation with instruction limits. It would build on the UI's text editing (rope, virtualized
+lines, rich spans, popups) and come after E3.
+
 ## Risks
 
 | Risk | Mitigation |
