@@ -1426,7 +1426,7 @@ dependencies = [
 [[package]]
 name = "pragma_platform"
 version = "0.1.0"
-source = "git+https://github.com/razedproduction/pragma.component-platform?rev=2f7a56fea52197079b082ec8a655214405d2f5aa#2f7a56fea52197079b082ec8a655214405d2f5aa"
+source = "git+https://github.com/razedproduction/pragma.component-platform?rev=43237c4604606c916976065aa7453db9a4517479#43237c4604606c916976065aa7453db9a4517479"
 dependencies = [
  "pragma_platform_core",
  "pragma_platform_winit",
@@ -1435,7 +1435,7 @@ dependencies = [
 [[package]]
 name = "pragma_platform_core"
 version = "0.1.0"
-source = "git+https://github.com/razedproduction/pragma.component-platform?rev=2f7a56fea52197079b082ec8a655214405d2f5aa#2f7a56fea52197079b082ec8a655214405d2f5aa"
+source = "git+https://github.com/razedproduction/pragma.component-platform?rev=43237c4604606c916976065aa7453db9a4517479#43237c4604606c916976065aa7453db9a4517479"
 dependencies = [
  "raw-window-handle",
  "thiserror 2.0.21",
@@ -1444,7 +1444,7 @@ dependencies = [
 [[package]]
 name = "pragma_platform_winit"
 version = "0.1.0"
-source = "git+https://github.com/razedproduction/pragma.component-platform?rev=2f7a56fea52197079b082ec8a655214405d2f5aa#2f7a56fea52197079b082ec8a655214405d2f5aa"
+source = "git+https://github.com/razedproduction/pragma.component-platform?rev=43237c4604606c916976065aa7453db9a4517479#43237c4604606c916976065aa7453db9a4517479"
 dependencies = [
  "pragma_platform_core",
  "winit",

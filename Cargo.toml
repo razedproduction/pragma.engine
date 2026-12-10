@@ -24,7 +24,7 @@ pragma_rhi = "1.0.0"
 
 # Unpublished siblings: git dependencies pinned to a commit (DECISIONS.md #10, #11), each allowed in
 # deny.toml [sources]. pragma_platform: M1 (0.1.0), PR razedproduction/pragma.component-platform#2.
-pragma_platform = { git = "https://github.com/razedproduction/pragma.component-platform", rev = "2f7a56fea52197079b082ec8a655214405d2f5aa" }
+pragma_platform = { git = "https://github.com/razedproduction/pragma.component-platform", rev = "43237c4604606c916976065aa7453db9a4517479" }
 
 # External - pure Rust only (deny.toml).
 thiserror = "2.0.21"
