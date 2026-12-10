@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/logo.png" alt="pragma" width="160">
+</p>
+
 # pragma.engine
 
 **pragma.engine** assembles the pragma ecosystem into an engine: an application built from the
