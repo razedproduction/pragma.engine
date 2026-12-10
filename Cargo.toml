@@ -19,7 +19,12 @@ pragma_engine_core = { path = "crates/pragma_engine_core", version = "=0.0.1" }
 # The published foundation of the ecosystem. The runtime, the components and the editor join the
 # tree with the stage that uses them, as their slices land (DECISIONS.md #10, docs/roadmap.md).
 pragma_core = "1.1.0"
-pragma_ecs = "1.0.2"
+pragma_ecs = "1.1.0"
+pragma_rhi = "1.0.0"
+
+# Unpublished siblings: git dependencies pinned to a commit (DECISIONS.md #10, #11), each allowed in
+# deny.toml [sources]. pragma_platform: M1 (0.1.0), PR razedproduction/pragma.component-platform#2.
+pragma_platform = { git = "https://github.com/razedproduction/pragma.component-platform", rev = "2f7a56fea52197079b082ec8a655214405d2f5aa" }
 
 # External - pure Rust only (deny.toml).
 thiserror = "2.0.21"
