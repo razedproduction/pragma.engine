@@ -26,7 +26,7 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 | Stage | What you see | Status |
 |---|---|---|
 | E0 | Foundations: a window cleared by the RHI from this repository | ✅ |
-| E1 | **Sandbox**: an ECS scene of primitives, a free camera, a grid, `DebugDraw`, physics debug | 📋 |
+| E1 | **Sandbox**: an ECS scene of primitives, a free camera, a grid, `DebugDraw`, physics debug | 🚧 |
 | E2 | **First UI**: immediate debug panels in the sandbox (frame stats, toggles, play/pause/step) | 📋 |
 | E3 | **Editor shell**: viewport, hierarchy, inspector, log, docking, selection, picking, gizmo, undo | 📋 |
 | E4 | **Editing and debugging**: scenes saved and loaded, play mode with restore, assets, replay | 📋 |
@@ -106,35 +106,46 @@ parallel with everything else.
 
 ## E1 — Sandbox
 
-**pragma.component-renderer** (slice R1)
-- [ ] From M1: `Renderer`, surfaces, frames in flight, `render` → `FrameReport`; the render
+**pragma.component-renderer** (slice R1, renderer PR #3)
+- [x] From M1: `Renderer`, surfaces, frames in flight, `render` → `FrameReport`; the render
       graph with its final API and simple internals (no compilation cache, no transient pool
       reuse); `SceneCommands` skeleton
-- [ ] From M2: `MeshId`, `TextureId`, validated `MeshData`/`ImageData`, uploads; WGSL modules
+- [x] From M2: `MeshId`, `TextureId`, validated `MeshData`/`ImageData`, uploads; WGSL modules
       without the full preprocessor; asset commands with reserved ids
-- [ ] From M3: mesh instances, lights, cameras; one directional light and a simple lit material;
+- [x] From M3: mesh instances, lights, cameras; one directional light and a simple lit material;
       depth; sky / clear color; **debug lines and shapes**; a grid
+- [ ] Asked by the engine: `SceneCommands` that is `Sync` (or a documented reason it is not), and
+      primitive meshes (cube, sphere, plane, capsule) next to `MeshData`
 
-**pragma.component-runtime**
-- [ ] From M3: `Transform`, `GlobalTransform`, `Parent`, `Children`, hierarchy commands,
-      propagation (without floating origin and interpolation)
+**pragma.component-runtime** (branch `claude/runtime-e1`)
+- [x] From M3: `Transform`, `GlobalTransform`, `Parent`, `Children`, hierarchy commands,
+      propagation (without floating origin and interpolation); the engine pins the branch's
+      commit until it is merged
 - [ ] Catch panics in module callbacks (the full supervisor of M2 later)
+- [ ] The runner hook (from M6), asked by the engine: a slot in `FrameInput` for a runner's
+      events (the platform events of the frame) and suspend / resume; until then
+      `pragma_engine_platform` hands the events to the world right before the frame (DECISIONS #15)
+- [ ] Asked by the engine: `ControlEvent::Step(n)`, exactly `n` fixed steps while paused (the
+      sandbox's single step is one frame of time until then, DECISIONS #18); a place in
+      `RuntimeReport` for an integration module's report (the renderer's `FrameReport`)
 
 **pragma.component-physics**
 - [ ] Nothing new: the current rapier steps once per call, which already satisfies P1 for the
       sandbox; the integration module calls it directly until physics M3
 
-**pragma.engine**
-- [ ] `pragma_engine_platform`: the platform runner on the main thread, window events into
-      `FrameInput`, suspend on minimize
-- [ ] `pragma_engine_input`: input state as resources
-- [ ] `pragma_engine_renderer`: extract `GlobalTransform` + mesh components into `SceneCommands`,
-      the renderer in the render stage, `FrameReport` into the runtime report
-- [ ] `pragma_engine_physics`: bodies and colliders from components, one step per `FixedUpdate`,
+**pragma.engine** (DECISIONS #13–#18)
+- [x] `pragma_engine_platform`: the platform runner on the main thread, window events into the
+      frame (through `FrameInput` once the runtime's runner hook lands), suspend on minimize
+- [x] `pragma_engine_input`: input state as resources
+- [x] `pragma_engine_renderer`: extract `GlobalTransform` + mesh components into `SceneCommands`,
+      the renderer in the render stage, `FrameReport` into `RenderStats` and render errors into
+      the runtime report as faults
+- [x] `pragma_engine_physics`: bodies and colliders from components, one step per `FixedUpdate`,
       pose writeback, debug draw of colliders and contacts
-- [ ] `DebugDraw` resource with layers (DECISIONS #5), drawn by the renderer's debug shapes
-- [ ] `sandbox`: primitives (cube, sphere, plane, capsule) generated in code, a fly / orbit
-      camera, keyboard toggles: pause, single step, time scale, debug layers
+- [x] `DebugDraw` resource with layers (DECISIONS #5), drawn by the renderer's debug shapes
+- [x] `sandbox`: primitives (cube, sphere, plane, capsule) generated in code, a fly / orbit
+      camera, keyboard toggles: pause, single step, time scale, debug layers; its smoke run in CI
+      on Win32 (WARP), X11 and Wayland (lavapipe)
 
 **Done when:** the sandbox runs on Windows and Linux; a system can draw a line that appears the
 same frame; a stack of falling physics boxes is visible with its colliders; pause and single

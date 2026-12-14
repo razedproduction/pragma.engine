@@ -14,11 +14,17 @@ cargo deny check
 CI also runs the tests on the MSRV:
 
 ```bash
-cargo +1.88 test --workspace --all-features --all-targets
+cargo +1.89 test --workspace --all-features --all-targets
 ```
 
-Window tests, the sandbox smoke run and golden images join this list in their stages
-(`docs/roadmap.md`).
+CI also runs the `clear` example and the sandbox on real windows (Win32 with WARP, X11 under Xvfb
+and Wayland under headless weston with lavapipe):
+
+```bash
+cargo run -p sandbox -- --frames 120 --no-vsync
+```
+
+Golden images join this list in their stage (`docs/roadmap.md`).
 
 ## What lives here
 

@@ -15,8 +15,10 @@ runtime and the editor stay libraries that never depend on this repository (DECI
 
 ## Status
 
-**M0: repository foundation.** The workspace and CI are in place. The first goal is a
-**minimal working editor** to debug the components visually. The way there is in the [roadmap](docs/roadmap.md): thin **editor slices** of each
+**E1: the sandbox.** The runtime with the platform, input, renderer and physics integration
+modules and `DebugDraw`, and the `sandbox` binary: falling boxes with their colliders and
+contacts, a grid, a free camera, pause and single step (`cargo run -p sandbox --release`). The
+first goal is a **minimal working editor** to debug the components visually. The way there is in the [roadmap](docs/roadmap.md): thin **editor slices** of each
 component, taken from their own milestones ahead of order, assembled and checked here.
 
 ## The pragma ecosystem
@@ -48,7 +50,7 @@ cargo test --workspace --all-features
 ```
 
 The toolchain is pinned in `rust-toolchain.toml` (1.99.0); the minimum supported Rust version is
-1.88, as in the siblings. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full check list.
+1.89: the siblings' 1.88 plus what Physis's dependencies need (DECISIONS #19). See [CONTRIBUTING.md](CONTRIBUTING.md) for the full check list.
 
 ## Reliability
 
