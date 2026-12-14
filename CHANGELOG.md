@@ -19,6 +19,31 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 - The first unpublished sibling, pragma_platform, pinned by `rev` (DECISIONS #11); the siblings are
   public, so CI fetches them without a token (DECISIONS #12).
 
+- E1, the sandbox (DECISIONS #13–#18):
+  - `pragma_engine_core`: `DebugDraw` with 32 layers (`DebugLayer`, `DebugLayers`, `DebugShape`,
+    `DebugColor`, `DebugGrid`) and the main window's shared types (`MainWindow`, `WindowState`,
+    `WindowRequests`, `register_platform_events`); `EngineError` gains `Runtime`, `Platform` and
+    `Unavailable`.
+  - `pragma_engine_platform`: `PlatformModule` and `PlatformRunner`, the runner of the main thread
+    (platform events and control events into `FrameInput`, cursor grab, close, suspend / resume
+    on minimize / restore).
+  - `pragma_engine_input`: `InputModule`, pragma_input's `Input` as a resource updated in
+    `PreUpdate`, released on focus loss.
+  - `pragma_engine_renderer`: `RenderModule` (window or null backend), `Mesh3d`, `Camera3d`,
+    `RenderAssets`, `RenderStats`; change-only extract into `SceneCommands`, `DebugDraw` through the
+    renderer's debug shapes in the same frame.
+  - `pragma_engine_physics`: `PhysicsModule` over Physis, `RigidBody`, `Collider`, `PhysicsWorld`,
+    `PhysicsStats`; one step per `FixedUpdate`, pose writeback, collider and contact drawing.
+  - `pragma_engine::modules` assembles them with the runtime's `TransformModule`.
+  - The `sandbox` binary: primitives in code, falling boxes, a fly / orbit camera, pause, single
+    step, time scale, debug layer toggles; its smoke run (`--frames 120`) in CI on Win32 (WARP),
+    X11 and Wayland (lavapipe).
+
 ### Changed
 
 - `pragma_ecs` 1.1.0 (manual event update for the runtime, ecs E1).
+- `pragma_platform` pinned to its `main` (`6a4c6b8`), the revision pragma_input's bridge pins, so
+  the tree has one platform (DECISIONS #13).
+- MSRV 1.89 (was 1.88): Physis's `nalgebra` 0.35 and `wide` need it; `wide` is held at 1.7.0, the
+  last release on 1.89 (DECISIONS #19).
+- CI's window job may take 45 minutes (the sandbox builds the renderer and the physics).

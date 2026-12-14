@@ -1,0 +1,21 @@
+[package]
+name = "pragma_engine_renderer"
+description = "The renderer integration module of the pragma engine: extract into SceneCommands, the render stage, DebugDraw through the debug shapes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+# The engine is an application, not a library on crates.io (DECISIONS.md #9).
+publish = false
+
+[dependencies]
+pragma_engine_core = { workspace = true }
+pragma_renderer = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

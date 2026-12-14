@@ -5,7 +5,7 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.0.1"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 license = "MIT"
 authors = ["razed <razed.production@yandex.ru>"]
 repository = "https://github.com/razedproduction/pragma.engine"
@@ -15,6 +15,11 @@ categories = ["game-development", "game-engines"]
 [workspace.dependencies]
 # Internal crates: exact versions (lockstep), as in the other pragma repositories (DECISIONS.md #9).
 pragma_engine_core = { path = "crates/pragma_engine_core", version = "=0.0.1" }
+pragma_engine_platform = { path = "crates/pragma_engine_platform", version = "=0.0.1" }
+pragma_engine_input = { path = "crates/pragma_engine_input", version = "=0.0.1" }
+pragma_engine_renderer = { path = "crates/pragma_engine_renderer", version = "=0.0.1" }
+pragma_engine_physics = { path = "crates/pragma_engine_physics", version = "=0.0.1" }
+pragma_engine = { path = "crates/pragma_engine", version = "=0.0.1" }
 
 # The published foundation of the ecosystem. The runtime, the components and the editor join the
 # tree with the stage that uses them, as their slices land (DECISIONS.md #10, docs/roadmap.md).
@@ -22,9 +27,24 @@ pragma_core = "1.1.0"
 pragma_ecs = "1.1.0"
 pragma_rhi = "1.0.0"
 
-# Unpublished siblings: git dependencies pinned to a commit (DECISIONS.md #10, #11), each allowed in
-# deny.toml [sources]. pragma_platform: M1 (0.1.0), PR razedproduction/pragma.component-platform#2.
-pragma_platform = { git = "https://github.com/razedproduction/pragma.component-platform", rev = "43237c4604606c916976065aa7453db9a4517479" }
+# Unpublished siblings: git dependencies pinned to a commit of their main (DECISIONS.md #10, #12,
+# #13), each allowed in deny.toml [sources]. Every sibling resolves to the same revision of a shared
+# dependency, so the tree holds one pragma_platform and one pragma_math (DECISIONS.md #13).
+# pragma.component-platform main (0.1.0, M1; the revision pragma_input_platform pins).
+pragma_platform = { git = "https://github.com/razedproduction/pragma.component-platform", rev = "6a4c6b821f2c21c9781f27d5e409bd55d6dd1d98", version = "=0.1.0", default-features = false }
+# pragma.component-input main (0.1.0, M1) and its platform bridge.
+pragma_input = { git = "https://github.com/razedproduction/pragma.component-input", rev = "79c558117a86241b066dacacfff700adb4170a53", version = "=0.1.0" }
+pragma_input_platform = { git = "https://github.com/razedproduction/pragma.component-input", rev = "79c558117a86241b066dacacfff700adb4170a53", version = "=0.1.0" }
+# pragma.component-math 0.3.0, the revision the renderer pins.
+pragma_math = { git = "https://github.com/razedproduction/pragma.component-math", rev = "e0c633d022cf67d50edce38ee363773b3187c8c0", version = "=0.3.0" }
+# pragma.component-renderer main (0.0.1, editor slice R1).
+pragma_renderer = { git = "https://github.com/razedproduction/pragma.component-renderer", rev = "9cb5a598b7a8fc91125365c4b51343de9acafe7b", version = "=0.0.1", default-features = false, features = ["3d"] }
+# pragma.component-runtime 0.2.0: M1 and its editor slice E1 (transforms, the runner hook, single
+# steps), its main after PR #5.
+pragma_runtime = { git = "https://github.com/razedproduction/pragma.component-runtime", rev = "a19f57a765333dd7c86aaf60fdbdef1444de2e03", version = "=0.2.0", default-features = false, features = ["transform"] }
+# Physis (pragma.component-physics) master: the fork's rapier3d, stepped once per call (physics
+# needs nothing new for E1, docs/roadmap.md).
+rapier3d = { git = "https://github.com/razedproduction/pragma.component-physics", rev = "3ac070a6cbb5debabf13c7004315ca66a50bf69d", version = "=0.36.1" }
 
 # External - pure Rust only (deny.toml).
 thiserror = "2.0.21"

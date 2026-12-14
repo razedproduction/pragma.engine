@@ -55,4 +55,9 @@ unknown-git = "deny"
 # Unpublished siblings, pinned by `rev` in Cargo.toml (DECISIONS.md #10).
 allow-git = [
     "https://github.com/razedproduction/pragma.component-platform",
+    "https://github.com/razedproduction/pragma.component-input",
+    "https://github.com/razedproduction/pragma.component-math",
+    "https://github.com/razedproduction/pragma.component-renderer",
+    "https://github.com/razedproduction/pragma.component-runtime",
+    "https://github.com/razedproduction/pragma.component-physics",
 ]

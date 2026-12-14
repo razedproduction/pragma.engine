@@ -1,0 +1,339 @@
+//! `Extract`: the world into the renderer's commands.
+
+use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
+
+use pragma_engine_core::pragma_ecs::{EcsError, Entity, EventReader, Res, ResMut, View};
+use pragma_engine_core::pragma_math::DVec3;
+use pragma_engine_core::pragma_platform::{PlatformEvent, WindowId};
+use pragma_engine_core::pragma_runtime::prelude::FrameTime;
+use pragma_engine_core::pragma_runtime::transform::GlobalTransform;
+use pragma_engine_core::{DebugColor, DebugDraw, DebugItem, DebugShape};
+use pragma_renderer::core::{
+    FrameInput, FrameReport, IdSpace, LargeTransform, LinearRgba, MaterialId, MeshId, RenderTarget,
+    SceneCommands, SurfaceId,
+};
+use pragma_renderer::d3::{
+    self, Camera, CameraId, DebugCommands, Grid, MeshInstance, MeshInstanceId, Scene3dCommands,
+};
+
+use crate::resources::{Camera3d, Mesh3d, RenderAssets, RenderStats};
+
+/// The render buffer (runtime DECISIONS #11): filled by `Extract`, consumed by the render task.
+#[derive(Debug, Default)]
+pub(crate) struct RenderFrame {
+    // `SceneCommands` is `Send` but not `Sync`; the `Mutex` makes the buffer a resource. It is
+    // only reached through `&mut`, so it is never locked.
+    commands: Mutex<Option<SceneCommands>>,
+    resize: Option<(u32, u32)>,
+    input: Option<FrameInput>,
+    visible: bool,
+    report: Option<FrameReport>,
+}
+
+impl RenderFrame {
+    pub(crate) fn take_commands(&mut self) -> Option<SceneCommands> {
+        self.commands
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+    }
+
+    pub(crate) fn take_resize(&mut self) -> Option<(u32, u32)> {
+        self.resize.take()
+    }
+
+    pub(crate) fn input(&self) -> Option<FrameInput> {
+        self.input
+    }
+
+    pub(crate) fn visible(&self) -> bool {
+        self.visible
+    }
+
+    pub(crate) fn set_report(&mut self, report: FrameReport) {
+        self.report = Some(report);
+    }
+}
+
+/// What the renderer was last told about an entity.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Sent<I, V> {
+    id: I,
+    value: V,
+    seen: u64,
+}
+
+/// The module's extract state: the entity → renderer object maps and the window.
+#[derive(Debug)]
+pub(crate) struct ExtractState {
+    ids: IdSpace,
+    surface: SurfaceId,
+    window: Option<WindowId>,
+    size: (u32, u32),
+    minimized: bool,
+    occluded: bool,
+    generation: u64,
+    meshes: BTreeMap<Entity, Sent<MeshInstanceId, MeshInstance>>,
+    cameras: BTreeMap<Entity, Sent<CameraId, Camera>>,
+}
+
+impl ExtractState {
+    pub(crate) fn new(
+        ids: IdSpace,
+        surface: SurfaceId,
+        window: Option<WindowId>,
+        size: (u32, u32),
+    ) -> Self {
+        Self {
+            ids,
+            surface,
+            window,
+            size,
+            minimized: false,
+            occluded: false,
+            generation: 0,
+            meshes: BTreeMap::new(),
+            cameras: BTreeMap::new(),
+        }
+    }
+
+    /// Follows the main window; returns a new size to configure.
+    fn window_events<'e>(
+        &mut self,
+        events: impl Iterator<Item = &'e PlatformEvent>,
+    ) -> Option<(u32, u32)> {
+        let window = self.window?;
+        let mut resized = None;
+        for event in events {
+            if event.window() != Some(window) {
+                continue;
+            }
+            match *event {
+                PlatformEvent::Resized { size, .. } => {
+                    self.size = (size.width, size.height);
+                    resized = Some(self.size);
+                }
+                PlatformEvent::Minimized { .. } => self.minimized = true,
+                PlatformEvent::Restored { .. } => self.minimized = false,
+                PlatformEvent::Occluded { occluded, .. } => self.occluded = occluded,
+                _ => {}
+            }
+        }
+        resized
+    }
+
+    fn visible(&self) -> bool {
+        !self.minimized && !self.occluded && self.size.0 > 0 && self.size.1 > 0
+    }
+}
+
+/// A `GlobalTransform` as the renderer's large-world transform; `None` for a degenerate one.
+fn large(global: &GlobalTransform) -> Option<LargeTransform> {
+    let (scale, rotation, translation) = global.affine().to_scale_rotation_translation()?;
+    Some(LargeTransform::new(
+        DVec3::new(
+            f64::from(translation.x),
+            f64::from(translation.y),
+            f64::from(translation.z),
+        ),
+        rotation,
+        scale,
+    ))
+}
+
+fn color(color: DebugColor) -> LinearRgba {
+    LinearRgba::new(color.r, color.g, color.b, color.a)
+}
+
+/// A shape of the engine's `DebugDraw` as the renderer's debug shape.
+fn debug_shape(item: &DebugItem) -> Option<d3::DebugDraw> {
+    let shape = match item.shape {
+        DebugShape::Line { from, to } => d3::DebugShape::Line { from, to },
+        DebugShape::Arrow { from, to } => d3::DebugShape::Arrow { from, to },
+        DebugShape::Box {
+            center,
+            half_extents,
+            rotation,
+        } => d3::DebugShape::Box {
+            center,
+            half_extents,
+            rotation,
+        },
+        DebugShape::Sphere { center, radius } => d3::DebugShape::Sphere { center, radius },
+        DebugShape::Circle {
+            center,
+            normal,
+            radius,
+        } => d3::DebugShape::Circle {
+            center,
+            normal,
+            radius,
+        },
+        DebugShape::Capsule {
+            center,
+            rotation,
+            half_height,
+            radius,
+        } => d3::DebugShape::Capsule {
+            center,
+            rotation,
+            half_height,
+            radius,
+        },
+        DebugShape::Grid(grid) => d3::DebugShape::Grid(Grid {
+            height: grid.height,
+            cell: grid.cell,
+            major_every: grid.major_every,
+            color: color(grid.color),
+            major_color: color(grid.major_color),
+            fade_distance: grid.fade_distance,
+        }),
+        _ => return None,
+    };
+    Some(d3::DebugDraw {
+        shape,
+        color: color(item.color),
+        depth_test: item.depth_test,
+    })
+}
+
+/// The world's inputs of the extract.
+type Inputs<'w, 's> = (Res<'w, FrameTime>, EventReader<'w, 's, PlatformEvent>);
+/// The module's own state of the extract.
+type Outputs<'w> = (
+    ResMut<'w, ExtractState>,
+    ResMut<'w, RenderFrame>,
+    ResMut<'w, RenderStats>,
+);
+
+/// The `Extract` system of the module.
+pub(crate) fn extract(
+    mut meshes: View<(Entity, &Mesh3d, &GlobalTransform)>,
+    mut cameras: View<(Entity, &Camera3d, &GlobalTransform)>,
+    (time, mut events): Inputs<'_, '_>,
+    mut debug: ResMut<DebugDraw>,
+    mut assets: ResMut<RenderAssets>,
+    (mut state, mut frame, mut stats): Outputs<'_>,
+) -> Result<(), EcsError> {
+    let state = &mut *state;
+    if let Some(report) = frame.report.take() {
+        stats.record(report);
+    }
+    state.generation = state.generation.wrapping_add(1);
+    let generation = state.generation;
+    let mut commands = assets.take();
+
+    // Mesh instances: new, changed, gone.
+    for (entity, mesh, global) in meshes.iter()? {
+        let Some(transform) = large(global) else {
+            continue;
+        };
+        let instance = MeshInstance {
+            visible: mesh.visible,
+            ..MeshInstance::new(mesh.mesh, mesh.material, transform)
+        };
+        match state.meshes.get_mut(&entity) {
+            Some(sent) => {
+                sent.seen = generation;
+                if sent.value != instance {
+                    if same_mesh(&sent.value, mesh.mesh, mesh.material, mesh.visible) {
+                        commands.set_mesh_transform(sent.id, transform);
+                    } else {
+                        commands.update_mesh(sent.id, instance);
+                    }
+                    sent.value = instance;
+                }
+            }
+            None => {
+                let id = commands.spawn_mesh(instance);
+                let sent = Sent {
+                    id,
+                    value: instance,
+                    seen: generation,
+                };
+                state.meshes.insert(entity, sent);
+            }
+        }
+    }
+    state.meshes.retain(|_, sent| {
+        let alive = sent.seen == generation;
+        if !alive {
+            commands.despawn_mesh(sent.id);
+        }
+        alive
+    });
+
+    // Cameras of the main window.
+    let target = RenderTarget::Surface(state.surface);
+    for (entity, camera, global) in cameras.iter()? {
+        let Some(transform) = large(global) else {
+            continue;
+        };
+        let value = Camera {
+            position: transform.translation,
+            rotation: transform.rotation,
+            projection: camera.projection,
+            viewport: camera.viewport,
+            exposure: camera.exposure,
+            background: camera.background,
+            order: camera.order,
+            active: camera.active,
+            ..Camera::new(target)
+        };
+        match state.cameras.get_mut(&entity) {
+            Some(sent) => {
+                sent.seen = generation;
+                if sent.value != value {
+                    commands.update_camera(sent.id, value);
+                    sent.value = value;
+                }
+            }
+            None => {
+                let id = commands.spawn_camera(value);
+                let sent = Sent {
+                    id,
+                    value,
+                    seen: generation,
+                };
+                state.cameras.insert(entity, sent);
+            }
+        }
+    }
+    state.cameras.retain(|_, sent| {
+        let alive = sent.seen == generation;
+        if !alive {
+            commands.despawn_camera(sent.id);
+        }
+        alive
+    });
+
+    // The frame's debug shapes, then a clean list for the next frame.
+    for item in debug.items() {
+        if let Some(draw) = debug_shape(item) {
+            commands.debug(draw);
+        }
+    }
+    debug.clear();
+
+    let resize = state.window_events(events.read());
+    if resize.is_some() {
+        frame.resize = resize;
+    }
+    frame.visible = state.visible();
+    frame.input = Some(FrameInput::new(
+        time.frame.get(),
+        time.elapsed_secs(),
+        time.delta_secs(),
+    ));
+    debug_assert!(commands.ids().same_space(&state.ids));
+    *frame
+        .commands
+        .get_mut()
+        .unwrap_or_else(PoisonError::into_inner) = Some(commands);
+    Ok(())
+}
+
+fn same_mesh(sent: &MeshInstance, mesh: MeshId, material: MaterialId, visible: bool) -> bool {
+    sent.mesh == mesh && sent.material == material && sent.visible == visible
+}

@@ -1,0 +1,28 @@
+[package]
+name = "sandbox"
+description = "The pragma engine's visual debugging scene: primitives, a fly / orbit camera, physics with its debug drawing, pause and single step"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+# The engine is an application, not a library on crates.io (DECISIONS.md #9).
+publish = false
+
+[[bin]]
+name = "sandbox"
+path = "src/main.rs"
+
+[dependencies]
+pragma_engine = { workspace = true }
+# The OS window of the binaries: pragma_platform's winit backend (DECISIONS.md #6).
+pragma_platform = { workspace = true, features = ["winit"] }
+
+[dev-dependencies]
+pragma_platform = { workspace = true, features = ["winit", "scripted"] }
+
+[lints]
+workspace = true
