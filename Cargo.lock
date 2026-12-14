@@ -1791,7 +1791,7 @@ dependencies = [
 [[package]]
 name = "pragma_runtime"
 version = "0.2.0"
-source = "git+https://github.com/razedproduction/pragma.component-runtime?rev=4c78286c6e10160ff1fe6adaa3c30ff5f297bb02#4c78286c6e10160ff1fe6adaa3c30ff5f297bb02"
+source = "git+https://github.com/razedproduction/pragma.component-runtime?rev=a19f57a765333dd7c86aaf60fdbdef1444de2e03#a19f57a765333dd7c86aaf60fdbdef1444de2e03"
 dependencies = [
  "pragma_runtime_app",
  "pragma_runtime_transform",
@@ -1800,7 +1800,7 @@ dependencies = [
 [[package]]
 name = "pragma_runtime_app"
 version = "0.2.0"
-source = "git+https://github.com/razedproduction/pragma.component-runtime?rev=4c78286c6e10160ff1fe6adaa3c30ff5f297bb02#4c78286c6e10160ff1fe6adaa3c30ff5f297bb02"
+source = "git+https://github.com/razedproduction/pragma.component-runtime?rev=a19f57a765333dd7c86aaf60fdbdef1444de2e03#a19f57a765333dd7c86aaf60fdbdef1444de2e03"
 dependencies = [
  "pragma_runtime_core",
 ]
@@ -1808,7 +1808,7 @@ dependencies = [
 [[package]]
 name = "pragma_runtime_core"
 version = "0.2.0"
-source = "git+https://github.com/razedproduction/pragma.component-runtime?rev=4c78286c6e10160ff1fe6adaa3c30ff5f297bb02#4c78286c6e10160ff1fe6adaa3c30ff5f297bb02"
+source = "git+https://github.com/razedproduction/pragma.component-runtime?rev=a19f57a765333dd7c86aaf60fdbdef1444de2e03#a19f57a765333dd7c86aaf60fdbdef1444de2e03"
 dependencies = [
  "pragma_core",
  "pragma_ecs",
@@ -1818,7 +1818,7 @@ dependencies = [
 [[package]]
 name = "pragma_runtime_transform"
 version = "0.2.0"
-source = "git+https://github.com/razedproduction/pragma.component-runtime?rev=4c78286c6e10160ff1fe6adaa3c30ff5f297bb02#4c78286c6e10160ff1fe6adaa3c30ff5f297bb02"
+source = "git+https://github.com/razedproduction/pragma.component-runtime?rev=a19f57a765333dd7c86aaf60fdbdef1444de2e03#a19f57a765333dd7c86aaf60fdbdef1444de2e03"
 dependencies = [
  "pragma_math",
  "pragma_runtime_core",

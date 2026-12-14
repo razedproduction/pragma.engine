@@ -117,10 +117,9 @@ parallel with everything else.
 - [ ] Asked by the engine: `SceneCommands` that is `Sync` (or a documented reason it is not), and
       primitive meshes (cube, sphere, plane, capsule) next to `MeshData`
 
-**pragma.component-runtime** (branch `claude/runtime-e1`)
+**pragma.component-runtime** (runtime PR #5, 0.2.0)
 - [x] From M3: `Transform`, `GlobalTransform`, `Parent`, `Children`, hierarchy commands,
-      propagation (without floating origin and interpolation); the engine pins the branch's
-      commit until it is merged (runtime PR #5, 0.2.0)
+      propagation (without floating origin and interpolation)
 - [x] Catch panics in module callbacks (the full supervisor of M2 later)
 - [x] The runner hook (from M6): `FrameInput::events` for a runner's events, suspend / resume,
       `ControlEvent::Step(n)`, the data directory
