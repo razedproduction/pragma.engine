@@ -10,9 +10,10 @@ env:
   RUSTFLAGS: -D warnings
   RUSTDOCFLAGS: -D warnings
 
-# The checks every pragma repository runs on every PR, plus the `clear` example of E0 on real
-# windows: Win32 with WARP (D3D12), X11 under Xvfb and Wayland under headless weston with lavapipe
-# (Vulkan). The sandbox smoke run (E1) and golden images join in their stages (docs/roadmap.md).
+# The checks every pragma repository runs on every PR, plus the `clear` example of E0 and the
+# `sandbox` smoke run of E1 on real windows: Win32 with WARP (D3D12), X11 under Xvfb and Wayland
+# under headless weston with lavapipe (Vulkan). Golden images join in their stage
+# (docs/roadmap.md).
 #
 # Unpublished siblings are public git dependencies pinned by `rev`: no token (DECISIONS.md #12).
 jobs:
@@ -24,7 +25,7 @@ jobs:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     # A hung test must fail fast rather than hang for the default 6 h.
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - run: rustup show # installs the toolchain pinned in rust-toolchain.toml
@@ -38,6 +39,10 @@ jobs:
       - name: clear (Win32, WARP)
         if: runner.os == 'Windows'
         run: cargo run -p pragma_engine --example clear -- --frames 120
+      # E1: the sandbox (physics, debug drawing, the renderer) for a number of frames.
+      - name: sandbox (Win32, WARP)
+        if: runner.os == 'Windows'
+        run: cargo run -p sandbox -- --frames 120 --no-vsync
       - name: window systems and lavapipe
         if: runner.os == 'Linux'
         run: |
@@ -45,16 +50,17 @@ jobs:
           sudo apt-get install -y --no-install-recommends xvfb weston \
             libxkbcommon-x11-0 libxkbcommon0 libx11-xcb1 libxcursor1 libxi6 libxrandr2 \
             libwayland-client0 libwayland-cursor0 libvulkan1 mesa-vulkan-drivers
-      - name: clear (X11 under Xvfb, lavapipe)
+      - name: clear and sandbox (X11 under Xvfb, lavapipe)
         if: runner.os == 'Linux'
         shell: bash
         run: |
           Xvfb :99 -screen 0 1280x1024x24 &
           sleep 1
           DISPLAY=:99 cargo run -p pragma_engine --example clear -- --frames 120
+          DISPLAY=:99 cargo run -p sandbox -- --frames 120 --no-vsync
         env:
           WAYLAND_DISPLAY: ""
-      - name: clear (Wayland under headless weston, lavapipe)
+      - name: clear and sandbox (Wayland under headless weston, lavapipe)
         if: runner.os == 'Linux'
         shell: bash
         run: |
@@ -63,18 +69,19 @@ jobs:
           weston --backend=headless --socket=wayland-ci --idle-time=0 &
           for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-ci" ] && break; sleep 0.1; done
           WAYLAND_DISPLAY=wayland-ci cargo run -p pragma_engine --example clear -- --frames 120
+          WAYLAND_DISPLAY=wayland-ci cargo run -p sandbox -- --frames 120 --no-vsync
         env:
           DISPLAY: ""
 
   msrv:
-    name: MSRV (1.88)
+    name: MSRV (1.89)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install 1.88 --profile minimal
+      - run: rustup toolchain install 1.89 --profile minimal
       - uses: Swatinem/rust-cache@v2
-      - run: cargo +1.88 test --workspace --all-features --all-targets
-      - run: cargo +1.88 test --workspace --all-features --doc
+      - run: cargo +1.89 test --workspace --all-features --all-targets
+      - run: cargo +1.89 test --workspace --all-features --doc
 
   deny:
     name: cargo-deny
