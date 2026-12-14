@@ -9,16 +9,12 @@ env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
   RUSTDOCFLAGS: -D warnings
-  # Private sibling repositories are git dependencies (DECISIONS.md #10, #11): cargo fetches them
-  # with the git CLI, which uses the URL rewrite of the "private siblings" step.
-  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
 
 # The checks every pragma repository runs on every PR, plus the `clear` example of E0 on real
 # windows: Win32 with WARP (D3D12), X11 under Xvfb and Wayland under headless weston with lavapipe
 # (Vulkan). The sandbox smoke run (E1) and golden images join in their stages (docs/roadmap.md).
 #
-# Every job reads the private siblings with the repository secret PRAGMA_READ_TOKEN: a fine-grained
-# token with read-only "Contents" access to the pragma repositories (DECISIONS.md #11).
+# Unpublished siblings are public git dependencies pinned by `rev`: no token (DECISIONS.md #12).
 jobs:
   check:
     name: ${{ matrix.os }}
@@ -32,16 +28,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show # installs the toolchain pinned in rust-toolchain.toml
-      - name: private siblings
-        shell: bash
-        env:
-          PRAGMA_READ_TOKEN: ${{ secrets.PRAGMA_READ_TOKEN }}
-        run: |
-          if [ -z "$PRAGMA_READ_TOKEN" ]; then
-            echo "::error::the secret PRAGMA_READ_TOKEN is not set (DECISIONS.md #11)"
-            exit 1
-          fi
-          git config --global url."https://x-access-token:${PRAGMA_READ_TOKEN}@github.com/razedproduction/".insteadOf "https://github.com/razedproduction/"
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
@@ -86,16 +72,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install 1.88 --profile minimal
-      - name: private siblings
-        shell: bash
-        env:
-          PRAGMA_READ_TOKEN: ${{ secrets.PRAGMA_READ_TOKEN }}
-        run: |
-          if [ -z "$PRAGMA_READ_TOKEN" ]; then
-            echo "::error::the secret PRAGMA_READ_TOKEN is not set (DECISIONS.md #11)"
-            exit 1
-          fi
-          git config --global url."https://x-access-token:${PRAGMA_READ_TOKEN}@github.com/razedproduction/".insteadOf "https://github.com/razedproduction/"
       - uses: Swatinem/rust-cache@v2
       - run: cargo +1.88 test --workspace --all-features --all-targets
       - run: cargo +1.88 test --workspace --all-features --doc
@@ -105,21 +81,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: private siblings
-        shell: bash
-        env:
-          PRAGMA_READ_TOKEN: ${{ secrets.PRAGMA_READ_TOKEN }}
-        run: |
-          if [ -z "$PRAGMA_READ_TOKEN" ]; then
-            echo "::error::the secret PRAGMA_READ_TOKEN is not set (DECISIONS.md #11)"
-            exit 1
-          fi
-          git config --global url."https://x-access-token:${PRAGMA_READ_TOKEN}@github.com/razedproduction/".insteadOf "https://github.com/razedproduction/"
-      # cargo-deny runs on the runner (not in the action's container), so it sees the URL rewrite.
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-deny
-      - run: cargo deny check
+      - uses: EmbarkStudios/cargo-deny-action@v2
 
   audit:
     name: Purity, layers & unsafe budget
@@ -132,16 +94,6 @@ jobs:
         with:
           python-version: "3.12"
       - run: rustup show
-      - name: private siblings
-        shell: bash
-        env:
-          PRAGMA_READ_TOKEN: ${{ secrets.PRAGMA_READ_TOKEN }}
-        run: |
-          if [ -z "$PRAGMA_READ_TOKEN" ]; then
-            echo "::error::the secret PRAGMA_READ_TOKEN is not set (DECISIONS.md #11)"
-            exit 1
-          fi
-          git config --global url."https://x-access-token:${PRAGMA_READ_TOKEN}@github.com/razedproduction/".insteadOf "https://github.com/razedproduction/"
       # The unsafe counter (layers.toml [unsafe_budget]): in a PR, budget growth is checked against
       # the base revision and requires a new DECISIONS.md entry.
       - name: audit

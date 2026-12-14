@@ -63,8 +63,8 @@ parallel with everything else.
 - [x] Workspace and CI with the siblings' rules (DECISIONS #8, #9): `pragma_engine_core`, the
       `pragma_engine` facade; the integration modules and the binaries `sandbox`,
       `pragma-editor`, `pragma-player` join with their stages (`layers.toml`)
-- [x] CI access to the private sibling repositories (DECISIONS #10, #11): the secret
-      `PRAGMA_READ_TOKEN` and a git URL rewrite in every job (the owner adds the secret)
+- [x] CI access to the sibling repositories (DECISIONS #10–#12): public since 2026-12-14, fetched
+      without a token
 - [x] Example `clear`: a platform window and a `pragma_rhi` surface cleared every frame, resize
       and minimize handled; in CI on Win32 (WARP), X11 and Wayland (lavapipe)
 
