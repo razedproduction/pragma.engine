@@ -22,11 +22,11 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 - E1, the sandbox (DECISIONS #13–#18):
   - `pragma_engine_core`: `DebugDraw` with 32 layers (`DebugLayer`, `DebugLayers`, `DebugShape`,
     `DebugColor`, `DebugGrid`) and the main window's shared types (`MainWindow`, `WindowState`,
-    `WindowEvents`, `WindowRequests`); `EngineError` gains `Runtime`, `Platform` and
+    `WindowRequests`, `register_platform_events`); `EngineError` gains `Runtime`, `Platform` and
     `Unavailable`.
   - `pragma_engine_platform`: `PlatformModule` and `PlatformRunner`, the runner of the main thread
-    (events into the frame, control events into the next `FrameInput`, cursor grab, close, suspend
-    while minimized).
+    (platform events and control events into `FrameInput`, cursor grab, close, suspend / resume
+    on minimize / restore).
   - `pragma_engine_input`: `InputModule`, pragma_input's `Input` as a resource updated in
     `PreUpdate`, released on focus loss.
   - `pragma_engine_renderer`: `RenderModule` (window or null backend), `Mesh3d`, `Camera3d`,

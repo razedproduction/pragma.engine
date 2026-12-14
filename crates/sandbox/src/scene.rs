@@ -64,8 +64,6 @@ struct Sandbox {
     looking: bool,
     paused: bool,
     scale: f64,
-    /// A single step is running: pause again next frame.
-    repause: bool,
     /// The frame at which the simulation pauses by itself.
     pause_at: Option<u64>,
 }
@@ -137,7 +135,6 @@ impl Module for SandboxModule {
             looking: false,
             paused: false,
             scale: 1.0,
-            repause: false,
             pause_at: self.pause_at,
         };
         world.spawn_bundle((
@@ -305,10 +302,6 @@ fn controls(
     mut requests: ResMut<WindowRequests>,
     mut draw: ResMut<DebugDraw>,
 ) -> Result<(), EcsError> {
-    if sandbox.repause {
-        sandbox.repause = false;
-        requests.control(ControlEvent::SetPaused(true));
-    }
     if sandbox.pause_at == Some(time.frame.get()) && !sandbox.paused {
         sandbox.paused = true;
         requests.control(ControlEvent::SetPaused(true));
@@ -327,9 +320,8 @@ fn controls(
     }
     if key(&input, KeyCode::KeyN) || key(&input, KeyCode::Period) {
         if sandbox.paused {
-            // One frame of simulated time, then paused again.
-            requests.control(ControlEvent::SetPaused(false));
-            sandbox.repause = true;
+            // Exactly one fixed step of simulated time, still paused.
+            requests.control(ControlEvent::Step(1));
             println!("sandbox: single step");
         } else {
             sandbox.paused = true;

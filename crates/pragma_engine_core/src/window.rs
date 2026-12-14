@@ -2,9 +2,8 @@
 //! pragma_engine_platform and read by the input and renderer modules, so the modules stay
 //! siblings (DECISIONS.md #2, #9).
 
-use pragma_platform::{
-    CursorGrab, PhysicalSize, PlatformEvent, PlatformEvents, WindowHandles, WindowId,
-};
+use pragma_ecs::{Events, World};
+use pragma_platform::{CursorGrab, PhysicalSize, PlatformEvent, WindowHandles, WindowId};
 use pragma_runtime::prelude::ControlEvent;
 
 /// The app's main window: a world resource the platform runner inserts before the app is built,
@@ -22,7 +21,7 @@ pub struct MainWindow {
     pub size: PhysicalSize,
 }
 
-/// The state of the main window, kept current by the platform module from the frame's window
+/// The state of the main window, kept current by the platform module from the frame's platform
 /// events: a world resource.
 ///
 /// ```
@@ -110,34 +109,23 @@ impl WindowState {
     }
 }
 
-/// The platform events of the current frame, in the order they were received: a world resource,
-/// replaced by the platform module at the start of every frame (`First`) from the frame's input.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct WindowEvents {
-    events: PlatformEvents,
-}
-
-impl WindowEvents {
-    /// The events of `events`.
-    #[must_use]
-    pub fn new(events: PlatformEvents) -> Self {
-        Self { events }
-    }
-
-    /// The frame's events.
-    #[must_use]
-    pub fn events(&self) -> &PlatformEvents {
-        &self.events
-    }
-
-    /// Iterates over the frame's events.
-    pub fn iter(&self) -> impl ExactSizeIterator<Item = &PlatformEvent> + '_ {
-        self.events.iter()
-    }
-
-    /// Replaces the frame's events.
-    pub fn replace(&mut self, events: PlatformEvents) -> PlatformEvents {
-        std::mem::replace(&mut self.events, events)
+/// Makes sure the world can hold the platform's events: the runner sends the frame's
+/// [`PlatformEvent`]s through the runtime's `FrameInput::events`, and systems read them with an
+/// `EventReader<PlatformEvent>` in every phase of that frame. Every module that reads them calls
+/// this at `build`, so it works with or without the platform module (tests, tools).
+///
+/// ```
+/// use pragma_engine_core::register_platform_events;
+/// use pragma_engine_core::pragma_ecs::{Events, World};
+/// use pragma_engine_core::pragma_platform::PlatformEvent;
+///
+/// let mut world = World::new();
+/// register_platform_events(&mut world);
+/// assert!(world.contains_resource::<Events<PlatformEvent>>());
+/// ```
+pub fn register_platform_events(world: &mut World) {
+    if !world.contains_resource::<Events<PlatformEvent>>() {
+        world.insert_resource(Events::<PlatformEvent>::new());
     }
 }
 

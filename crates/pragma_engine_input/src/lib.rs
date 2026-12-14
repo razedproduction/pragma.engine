@@ -1,16 +1,15 @@
 //! The input integration module of the pragma engine (DECISIONS.md #2).
 //!
 //! [`InputModule`] (`"pragma.input"`) keeps pragma_input's [`Input`] as a world resource: at the
-//! start of every frame (`PreUpdate`) it starts the input frame and applies the frame's window
-//! events ([`WindowEvents`], written by pragma_engine_platform in `First`), so every system of
-//! `FixedUpdate`, `Update` and later reads the keyboard and mouse state of this frame:
+//! start of every frame (`PreUpdate`) it starts the input frame and applies the frame's platform
+//! events (sent by pragma_engine_platform's runner through the runtime's `FrameInput::events`,
+//! read as `EventReader<PlatformEvent>`), so every system of `FixedUpdate`, `Update` and later
+//! reads the keyboard and mouse state of this frame:
 //!
 //! ```
 //! use pragma_engine_input::{Input, InputModule, KeyCode};
-//! use pragma_engine_core::WindowEvents;
 //! use pragma_engine_core::pragma_platform::{
-//!     ButtonState, KeyCode as Key, KeyEvent, LogicalKey, PhysicalKey, PlatformEvent, PlatformEvents, Timestamp,
-//!     WindowId,
+//!     ButtonState, KeyCode as Key, KeyEvent, LogicalKey, PhysicalKey, PlatformEvent, WindowId,
 //! };
 //! use pragma_engine_core::pragma_runtime::prelude::*;
 //!
@@ -19,17 +18,13 @@
 //!     .build()?;
 //! app.start()?;
 //!
-//! // What the platform module does in `First`: the frame's events into `WindowEvents`.
-//! let window = WindowId::from_raw(1);
-//! let mut events = PlatformEvents::new();
-//! events.push(Timestamp::ZERO, PlatformEvent::Key {
-//!     window,
+//! // What the platform runner does: the frame's events into the frame's input.
+//! let mut input = FrameInput::new();
+//! input.events.send(PlatformEvent::Key {
+//!     window: WindowId::from_raw(1),
 //!     event: KeyEvent::new(PhysicalKey::Code(Key::Space), LogicalKey::Unidentified, ButtonState::Pressed),
-//! });
-//! if let Some(frame) = app.world_mut().resource_mut::<WindowEvents>() {
-//!     frame.replace(events);
-//! }
-//! app.frame(&mut FrameInput::new())?;
+//! })?;
+//! app.frame(&mut input)?;
 //! let input = app.world().resource::<Input>().ok_or("no input")?;
 //! assert!(input.keyboard().just_pressed(KeyCode::Space));
 //! # Ok::<(), Box<dyn std::error::Error>>(())
@@ -39,12 +34,12 @@
 //! switching windows does not stay down.
 #![forbid(unsafe_code)]
 
-use pragma_engine_core::WindowEvents;
-use pragma_engine_core::pragma_ecs::{EcsError, Res, ResMut};
+use pragma_engine_core::pragma_ecs::{EcsError, EventReader, ResMut};
 use pragma_engine_core::pragma_platform::PlatformEvent;
 use pragma_engine_core::pragma_runtime::prelude::{
     BuildCx, Dependency, Module, Phase, RuntimeError,
 };
+use pragma_engine_core::register_platform_events;
 use pragma_input_platform::PlatformInput;
 
 pub use pragma_input::*;
@@ -71,17 +66,15 @@ impl Module for InputModule {
     }
 
     fn dependencies(&self) -> &[Dependency] {
-        // The platform module writes `WindowEvents`; without it (tests, tools) whoever owns the
-        // loop does.
+        // The platform runner sends the events; without it (tests, tools) whoever owns the loop
+        // does.
         const DEPENDENCIES: &[Dependency] = &[Dependency::optional("pragma.platform")];
         DEPENDENCIES
     }
 
     fn build(&mut self, cx: &mut BuildCx<'_>) -> Result<(), RuntimeError> {
         let world = cx.world();
-        if !world.contains_resource::<WindowEvents>() {
-            world.insert_resource(WindowEvents::default());
-        }
+        register_platform_events(world);
         world.insert_resource(Input::new());
         cx.add_system(Phase::PreUpdate, "update", update)?;
         Ok(())
@@ -89,9 +82,12 @@ impl Module for InputModule {
 }
 
 /// Starts the input frame and applies the frame's window events.
-fn update(mut input: ResMut<Input>, events: Res<WindowEvents>) -> Result<(), EcsError> {
+fn update(
+    mut input: ResMut<Input>,
+    mut events: EventReader<PlatformEvent>,
+) -> Result<(), EcsError> {
     input.begin_frame();
-    for event in events.iter() {
+    for event in events.read() {
         if let PlatformEvent::Focused { focused: false, .. } = event {
             input.release_all();
         } else {
@@ -105,8 +101,7 @@ fn update(mut input: ResMut<Input>, events: Res<WindowEvents>) -> Result<(), Ecs
 mod tests {
     use super::*;
     use pragma_engine_core::pragma_platform::{
-        ButtonState, KeyCode as Key, KeyEvent, LogicalKey, PhysicalKey, PlatformEvents, Timestamp,
-        WindowId,
+        ButtonState, KeyCode as Key, KeyEvent, LogicalKey, PhysicalKey, WindowId,
     };
     use pragma_engine_core::pragma_runtime::prelude::{App, AppConfig, FrameInput};
 
@@ -122,15 +117,11 @@ mod tests {
     }
 
     fn frame(app: &mut App, events: &[PlatformEvent]) -> Result<(), Box<dyn std::error::Error>> {
-        let mut batch = PlatformEvents::new();
+        let mut input = FrameInput::new();
         for event in events {
-            batch.push(Timestamp::ZERO, event.clone());
+            input.events.send(event.clone())?;
         }
-        app.world_mut()
-            .resource_mut::<WindowEvents>()
-            .ok_or("no events")?
-            .replace(batch);
-        app.frame(&mut FrameInput::new())?;
+        app.frame(&mut input)?;
         Ok(())
     }
 

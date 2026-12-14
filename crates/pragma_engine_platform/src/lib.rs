@@ -3,16 +3,16 @@
 //! Two parts:
 //!
 //! - [`PlatformModule`] (`"pragma.platform"`): the main window in the world. At `build` it
-//!   inserts [`MainWindow`] (the handles the renderer needs at `start`), [`WindowState`],
-//!   [`WindowEvents`] and [`WindowRequests`]; in `First` it applies the frame's window events to
-//!   [`WindowState`].
+//!   inserts [`MainWindow`] (the handles the renderer needs at `start`), [`WindowState`] and
+//!   [`WindowRequests`]; in `First` it applies the frame's platform events to [`WindowState`].
 //! - [`PlatformRunner`]: the runtime runner (runtime DECISIONS #36) that owns the loop on the main
-//!   thread. Every frame it pumps the platform's events, hands them to the frame as
-//!   [`WindowEvents`], reads the clock into the runtime's `FrameInput` together with the control
-//!   events the previous frame asked for ([`WindowRequests::control`]), runs the frame and
-//!   applies the frame's window requests (the cursor grab). A close request ends the app after
-//!   the frame; while the window is minimized the runner **suspends**: it runs no frames and
-//!   sleeps in the platform until the window is restored.
+//!   thread. Every frame it pumps the platform's events and puts them, the clock's reading and
+//!   the control events the previous frame asked for ([`WindowRequests::control`]) into the
+//!   runtime's `FrameInput` (the events reach systems as `EventReader<PlatformEvent>`), runs the
+//!   frame and applies the frame's window requests (the cursor grab). A close request ends the
+//!   app after the frame. A minimized window **suspends** the app (`ControlEvent::Suspend`: the
+//!   simulation pauses and the render stage does not run) and the runner sleeps in the platform
+//!   between frames; a restore resumes it.
 //!
 //! The runner borrows the platform, so the platform — and the OS window — outlives the app and
 //! its modules' `stop` (the renderer drops its surface there). Both are generic over
@@ -46,20 +46,20 @@
 use std::fmt;
 use std::time::Duration;
 
-use pragma_engine_core::pragma_ecs::{EcsError, Res, ResMut};
+use pragma_engine_core::pragma_ecs::{EcsError, EventReader, ResMut};
 use pragma_engine_core::pragma_platform::{
-    PlatformBackend, PlatformError, PlatformEvent, PlatformEvents, WindowId,
+    PlatformBackend, PlatformError, PlatformEvent, WindowId,
 };
 use pragma_engine_core::pragma_runtime::prelude::{
     App, BuildCx, Clock, ControlEvent, FrameInput, Module, Phase, RunSummary, Runner, RuntimeError,
     SystemClock,
 };
-use pragma_engine_core::{MainWindow, WindowEvents, WindowRequests, WindowState};
+use pragma_engine_core::{MainWindow, WindowRequests, WindowState, register_platform_events};
 
 /// The module's name.
 pub const NAME: &str = "pragma.platform";
 
-/// How long a suspended runner sleeps in the platform per pump.
+/// How long a suspended runner sleeps in the platform per frame.
 const SUSPENDED_PUMP: Duration = Duration::from_millis(100);
 
 /// The platform integration module. See the [crate docs](crate).
@@ -105,9 +105,7 @@ impl Module for PlatformModule {
         let world = cx.world();
         world.insert_resource(self.main.clone());
         world.insert_resource(self.state);
-        if !world.contains_resource::<WindowEvents>() {
-            world.insert_resource(WindowEvents::default());
-        }
+        register_platform_events(world);
         world.insert_resource(WindowRequests::default());
         cx.add_system(Phase::First, "window_state", window_state)?;
         Ok(())
@@ -115,8 +113,11 @@ impl Module for PlatformModule {
 }
 
 /// Applies the frame's window events to the window's state.
-fn window_state(events: Res<WindowEvents>, mut state: ResMut<WindowState>) -> Result<(), EcsError> {
-    for event in events.iter() {
+fn window_state(
+    mut events: EventReader<PlatformEvent>,
+    mut state: ResMut<WindowState>,
+) -> Result<(), EcsError> {
+    for event in events.read() {
         state.apply(event);
     }
     Ok(())
@@ -187,55 +188,50 @@ impl<P: PlatformBackend> Runner for PlatformRunner<'_, P> {
     fn run(mut self, app: &mut App) -> Result<RunSummary, RuntimeError> {
         let mut input = FrameInput::new();
         let mut control: Vec<ControlEvent> = Vec::new();
-        let mut suspended = self
+        let mut suspended = false;
+        if self
             .platform
             .window_info(self.window)
             .map_err(platform_error)?
-            .minimized;
-        let mut pending = PlatformEvents::new();
+            .minimized
+        {
+            suspended = true;
+            control.push(ControlEvent::Suspend);
+        }
         let mut frames = 0_u64;
-        let mut pumps = 0_u64;
         while self.limit.is_none_or(|limit| frames < limit) && !app.exit_requested() {
             if let Some(hook) = &mut self.hook {
-                hook(self.platform, pumps);
+                hook(self.platform, frames);
             }
-            pumps = pumps.saturating_add(1);
+            // A suspended app still runs frames (to see the restore), but sleeps in the platform.
             let timeout = if suspended {
                 SUSPENDED_PUMP
             } else {
                 Duration::ZERO
             };
             let events = self.platform.pump(timeout).map_err(platform_error)?;
-            let mut close = false;
-            for event in events.iter() {
-                if event.window() != Some(self.window) {
-                    continue;
-                }
-                match event {
-                    PlatformEvent::CloseRequested { .. } => close = true,
-                    PlatformEvent::Minimized { .. } => suspended = true,
-                    PlatformEvent::Restored { .. } => suspended = false,
-                    _ => {}
-                }
-            }
-            if pending.is_empty() {
-                pending = events;
-            } else {
-                for timed in events.timed() {
-                    pending.push(timed.time, timed.event.clone());
-                }
-            }
-            if suspended && !close {
-                // Suspended: no frames while minimized; the events wait for the next frame.
-                continue;
-            }
             input.clear();
             input.now = self.clock.now();
             input.control.append(&mut control);
-            if close {
-                input.control.push(ControlEvent::Exit);
+            for event in events.iter() {
+                if event.window() == Some(self.window) {
+                    match event {
+                        PlatformEvent::CloseRequested { .. } => {
+                            input.control.push(ControlEvent::Exit);
+                        }
+                        PlatformEvent::Minimized { .. } if !suspended => {
+                            suspended = true;
+                            input.control.push(ControlEvent::Suspend);
+                        }
+                        PlatformEvent::Restored { .. } if suspended => {
+                            suspended = false;
+                            input.control.push(ControlEvent::Resume);
+                        }
+                        _ => {}
+                    }
+                }
+                input.events.send(event.clone())?;
             }
-            deliver(app, pending.take());
             app.frame(&mut input)?;
             frames = frames.saturating_add(1);
             self.requests(app, &mut control)?;
@@ -267,16 +263,5 @@ impl<P: PlatformBackend> PlatformRunner<'_, P> {
                 .map_err(platform_error)?;
         }
         Ok(())
-    }
-}
-
-/// The frame's platform events into the world.
-///
-/// The runtime's `FrameInput` has no slot for a runner's events yet (the runner hook of runtime
-/// M6, pulled into its E1 slice); until it has, they are handed to the world as the
-/// [`WindowEvents`] resource right before the frame.
-fn deliver(app: &mut App, events: PlatformEvents) {
-    if let Some(frame) = app.world_mut().resource_mut::<WindowEvents>() {
-        frame.replace(events);
     }
 }

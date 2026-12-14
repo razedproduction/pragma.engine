@@ -14,18 +14,22 @@ use pragma_engine_platform::{PlatformModule, PlatformRunner};
 struct Seen {
     frames: u64,
     minimized: u64,
+    suspended: u64,
     last_size: PhysicalSize,
     paused_frames: u64,
 }
 
 fn probe(
-    (state, control): (Res<WindowState>, Res<TimeControl>),
+    (state, control, time): (Res<WindowState>, Res<TimeControl>, Res<FrameTime>),
     mut seen: ResMut<Seen>,
     mut requests: ResMut<WindowRequests>,
 ) -> Result<(), EcsError> {
     seen.frames = seen.frames.saturating_add(1);
     if state.minimized {
         seen.minimized = seen.minimized.saturating_add(1);
+    }
+    if time.suspended {
+        seen.suspended = seen.suspended.saturating_add(1);
     }
     if control.paused {
         seen.paused_frames = seen.paused_frames.saturating_add(1);
@@ -63,13 +67,13 @@ fn setup() -> Result<(ScriptedPlatform, WindowId, App), Box<dyn std::error::Erro
 }
 
 #[test]
-fn a_minimized_window_suspends_the_frames() -> Result<(), Box<dyn std::error::Error>> {
+fn a_minimized_window_suspends_the_app() -> Result<(), Box<dyn std::error::Error>> {
     let (mut platform, window, mut app) = setup()?;
-    // Pumps 0..3 run frames, 3..8 are minimized (a resize arrives meanwhile), 8.. run again.
+    // Frames 3..8 are minimized (a resize arrives meanwhile); the restore comes in frame 8.
     let runner = PlatformRunner::new(&mut platform, window)
-        .with_frame_limit(6)
-        .with_hook(move |platform, pump| {
-            let _ = match pump {
+        .with_frame_limit(10)
+        .with_hook(move |platform, frame| {
+            let _ = match frame {
                 3 => platform.minimize(window),
                 5 => platform.resize(window, PhysicalSize::new(320, 200)),
                 8 => platform.restore(window),
@@ -77,12 +81,15 @@ fn a_minimized_window_suspends_the_frames() -> Result<(), Box<dyn std::error::Er
             };
         });
     let summary = app.run(runner)?;
-    assert_eq!(summary.frames, 6);
+    assert_eq!(summary.frames, 10);
     let seen = app.world().resource::<Seen>().ok_or("no probe")?;
-    assert_eq!(seen.frames, 6);
-    assert_eq!(seen.minimized, 0, "no frame runs while minimized");
-    // The resize while minimized reached the first frame after the restore.
+    assert_eq!(seen.frames, 10);
+    // The app is suspended from the frame of the minimize to the frame before the restore,
+    // and the window state follows the events of the same frames.
+    assert_eq!(seen.suspended, 5);
+    assert_eq!(seen.minimized, 5);
     assert_eq!(seen.last_size, PhysicalSize::new(320, 200));
+    assert_eq!(app.lifecycle(), Lifecycle::Stopped);
     Ok(())
 }
 

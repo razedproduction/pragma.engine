@@ -223,7 +223,7 @@ mod tests {
         frames(&mut platform, window, &mut app, &clock, 10, None)?;
         assert_eq!(steps(&app), paused, "a paused world does not step");
 
-        // N runs exactly one frame of simulated time (one fixed step here), then pauses again.
+        // N runs exactly one fixed step and stays paused.
         frames(&mut platform, window, &mut app, &clock, 10, Some(Key::KeyN))?;
         assert_eq!(steps(&app), paused + 1);
         frames(&mut platform, window, &mut app, &clock, 10, Some(Key::KeyN))?;

@@ -3,12 +3,12 @@
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
-use pragma_engine_core::pragma_ecs::{EcsError, Entity, Res, ResMut, View};
+use pragma_engine_core::pragma_ecs::{EcsError, Entity, EventReader, Res, ResMut, View};
 use pragma_engine_core::pragma_math::DVec3;
 use pragma_engine_core::pragma_platform::{PlatformEvent, WindowId};
 use pragma_engine_core::pragma_runtime::prelude::FrameTime;
 use pragma_engine_core::pragma_runtime::transform::GlobalTransform;
-use pragma_engine_core::{DebugColor, DebugDraw, DebugItem, DebugShape, WindowEvents};
+use pragma_engine_core::{DebugColor, DebugDraw, DebugItem, DebugShape};
 use pragma_renderer::core::{
     FrameInput, FrameReport, IdSpace, LargeTransform, LinearRgba, MaterialId, MeshId, RenderTarget,
     SceneCommands, SurfaceId,
@@ -99,10 +99,13 @@ impl ExtractState {
     }
 
     /// Follows the main window; returns a new size to configure.
-    fn window_events(&mut self, events: &WindowEvents) -> Option<(u32, u32)> {
+    fn window_events<'e>(
+        &mut self,
+        events: impl Iterator<Item = &'e PlatformEvent>,
+    ) -> Option<(u32, u32)> {
         let window = self.window?;
         let mut resized = None;
-        for event in events.iter() {
+        for event in events {
             if event.window() != Some(window) {
                 continue;
             }
@@ -196,7 +199,7 @@ fn debug_shape(item: &DebugItem) -> Option<d3::DebugDraw> {
 }
 
 /// The world's inputs of the extract.
-type Inputs<'w> = (Res<'w, FrameTime>, Res<'w, WindowEvents>);
+type Inputs<'w, 's> = (Res<'w, FrameTime>, EventReader<'w, 's, PlatformEvent>);
 /// The module's own state of the extract.
 type Outputs<'w> = (
     ResMut<'w, ExtractState>,
@@ -208,7 +211,7 @@ type Outputs<'w> = (
 pub(crate) fn extract(
     mut meshes: View<(Entity, &Mesh3d, &GlobalTransform)>,
     mut cameras: View<(Entity, &Camera3d, &GlobalTransform)>,
-    (time, events): Inputs<'_>,
+    (time, mut events): Inputs<'_, '_>,
     mut debug: ResMut<DebugDraw>,
     mut assets: ResMut<RenderAssets>,
     (mut state, mut frame, mut stats): Outputs<'_>,
@@ -313,7 +316,7 @@ pub(crate) fn extract(
     }
     debug.clear();
 
-    let resize = state.window_events(&events);
+    let resize = state.window_events(events.read());
     if resize.is_some() {
         frame.resize = resize;
     }

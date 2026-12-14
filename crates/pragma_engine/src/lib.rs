@@ -33,8 +33,8 @@
 
 pub use pragma_engine_core::{
     self as core, DebugColor, DebugDraw, DebugGrid, DebugLayer, DebugLayers, EngineError,
-    MainWindow, WindowEvents, WindowRequests, WindowState, pragma_core, pragma_ecs, pragma_math,
-    pragma_platform, pragma_runtime,
+    MainWindow, WindowRequests, WindowState, pragma_core, pragma_ecs, pragma_math, pragma_platform,
+    pragma_runtime, register_platform_events,
 };
 pub use pragma_engine_input as input;
 pub use pragma_engine_physics as physics;

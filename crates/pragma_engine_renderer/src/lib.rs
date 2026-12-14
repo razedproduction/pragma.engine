@@ -11,7 +11,8 @@
 //!   and moves the frame's [`DebugDraw`] into the renderer's debug shapes, so a line drawn by
 //!   any system up to `PostUpdate` appears in the same frame;
 //! - in the render stage its task applies the commands, follows the window's size and renders
-//!   the frame; a minimized window skips rendering. The [`FrameReport`](pragma_renderer::core::FrameReport) lands in
+//!   the frame; a minimized window skips rendering (the runtime does not run the render stage
+//!   while the app is suspended). The [`FrameReport`](pragma_renderer::core::FrameReport) lands in
 //!   [`RenderStats`]; a render error is a fault of the module in the runtime's report.
 //!
 //! ```
@@ -38,7 +39,7 @@ use pragma_engine_core::pragma_runtime::prelude::{
     BuildCx, Dependency, Module, Phase, RenderInput, RenderOutcome, RuntimeError, StartCx, StopCx,
     ThreadPool,
 };
-use pragma_engine_core::{DebugDraw, MainWindow, WindowEvents};
+use pragma_engine_core::{DebugDraw, MainWindow, register_platform_events};
 use pragma_renderer::core::{RenderFeature, Renderer, RendererDescriptor, SurfaceDesc, SurfaceId};
 use pragma_renderer::d3::{DebugLines, Scene3d};
 use pragma_renderer::pragma_rhi::{Backends, Instance, InstanceDescriptor, PresentMode};
@@ -183,9 +184,7 @@ impl Module for RenderModule {
         if !world.contains_resource::<DebugDraw>() {
             world.insert_resource(DebugDraw::default());
         }
-        if !world.contains_resource::<WindowEvents>() {
-            world.insert_resource(WindowEvents::default());
-        }
+        register_platform_events(world);
         world.insert_resource(RenderStats::default());
         cx.add_render_buffer::<RenderFrame>()?;
         cx.add_system(Phase::Extract, "extract", extract::extract)?;

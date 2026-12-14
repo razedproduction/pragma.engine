@@ -120,22 +120,20 @@ parallel with everything else.
 **pragma.component-runtime** (branch `claude/runtime-e1`)
 - [x] From M3: `Transform`, `GlobalTransform`, `Parent`, `Children`, hierarchy commands,
       propagation (without floating origin and interpolation); the engine pins the branch's
-      commit until it is merged
-- [ ] Catch panics in module callbacks (the full supervisor of M2 later)
-- [ ] The runner hook (from M6), asked by the engine: a slot in `FrameInput` for a runner's
-      events (the platform events of the frame) and suspend / resume; until then
-      `pragma_engine_platform` hands the events to the world right before the frame (DECISIONS #15)
-- [ ] Asked by the engine: `ControlEvent::Step(n)`, exactly `n` fixed steps while paused (the
-      sandbox's single step is one frame of time until then, DECISIONS #18); a place in
-      `RuntimeReport` for an integration module's report (the renderer's `FrameReport`)
+      commit until it is merged (runtime PR #5, 0.2.0)
+- [x] Catch panics in module callbacks (the full supervisor of M2 later)
+- [x] The runner hook (from M6): `FrameInput::events` for a runner's events, suspend / resume,
+      `ControlEvent::Step(n)`, the data directory
+- [ ] Asked by the engine: a place in `RuntimeReport` for an integration module's report (the
+      renderer's `FrameReport`)
 
 **pragma.component-physics**
 - [ ] Nothing new: the current rapier steps once per call, which already satisfies P1 for the
       sandbox; the integration module calls it directly until physics M3
 
 **pragma.engine** (DECISIONS #13–#18)
-- [x] `pragma_engine_platform`: the platform runner on the main thread, window events into the
-      frame (through `FrameInput` once the runtime's runner hook lands), suspend on minimize
+- [x] `pragma_engine_platform`: the platform runner on the main thread, window events into
+      `FrameInput`, suspend on minimize
 - [x] `pragma_engine_input`: input state as resources
 - [x] `pragma_engine_renderer`: extract `GlobalTransform` + mesh components into `SceneCommands`,
       the renderer in the render stage, `FrameReport` into `RenderStats` and render errors into

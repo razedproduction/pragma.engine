@@ -39,9 +39,9 @@ pragma_input_platform = { git = "https://github.com/razedproduction/pragma.compo
 pragma_math = { git = "https://github.com/razedproduction/pragma.component-math", rev = "e0c633d022cf67d50edce38ee363773b3187c8c0", version = "=0.3.0" }
 # pragma.component-renderer main (0.0.1, editor slice R1).
 pragma_renderer = { git = "https://github.com/razedproduction/pragma.component-renderer", rev = "9cb5a598b7a8fc91125365c4b51343de9acafe7b", version = "=0.0.1", default-features = false, features = ["3d"] }
-# pragma.component-runtime 0.1.0 (M1) with the transforms of its editor slice E1, from its
-# branch claude/runtime-e1 until that is merged.
-pragma_runtime = { git = "https://github.com/razedproduction/pragma.component-runtime", rev = "0035bb8619a33e805de85e001b0c1d53791332b4", version = "=0.1.0", default-features = false, features = ["transform"] }
+# pragma.component-runtime 0.2.0: M1 and its editor slice E1 (transforms, the runner hook, single
+# steps), from its branch claude/runtime-e1 (PR #5) until that is merged.
+pragma_runtime = { git = "https://github.com/razedproduction/pragma.component-runtime", rev = "4c78286c6e10160ff1fe6adaa3c30ff5f297bb02", version = "=0.2.0", default-features = false, features = ["transform"] }
 # Physis (pragma.component-physics) master: the fork's rapier3d, stepped once per call (physics
 # needs nothing new for E1, docs/roadmap.md).
 rapier3d = { git = "https://github.com/razedproduction/pragma.component-physics", rev = "3ac070a6cbb5debabf13c7004315ca66a50bf69d", version = "=0.36.1" }
