@@ -1,19 +1,30 @@
 //! The foundation of the pragma engine assembly.
 //!
-//! **Status: M0, repository foundation.** This crate holds the engine's error type. The rest
-//! lands stage by stage (`docs/roadmap.md` in the repository):
+//! **Status: E1, the sandbox.** This crate holds what more than one integration module
+//! (`pragma_engine_<component>`) needs, so the modules stay siblings (DECISIONS.md #2, #9):
 //!
-//! - **`DebugDraw`** (stage E1): lines, boxes, spheres and arrows per layer, written by any
-//!   system and drawn by the renderer's debug shapes (DECISIONS.md #5).
-//! - **Shared types of the integration modules** (E1–E4): what more than one
-//!   `pragma_engine_<component>` crate needs, so the modules stay siblings (DECISIONS.md #2).
+//! - [`EngineError`], the error of the assembly and the binaries;
+//! - [`DebugDraw`]: lines, arrows, boxes, spheres, capsules and the grid per [`DebugLayer`],
+//!   written by any system and drawn by the renderer's debug shapes in the same frame
+//!   (DECISIONS.md #5);
+//! - the main window as the modules see it: [`MainWindow`] (handles for surfaces),
+//!   [`WindowState`], the frame's [`WindowEvents`] and the frame's [`WindowRequests`] (cursor,
+//!   control events for the next frame).
 //!
-//! It re-exports [`pragma_core`] and [`pragma_ecs`], so every crate of the engine uses the same
-//! versions.
+//! It re-exports [`pragma_core`], [`pragma_ecs`], [`pragma_math`], [`pragma_platform`] and
+//! [`pragma_runtime`], so every crate of the engine uses the same versions.
 #![forbid(unsafe_code)]
 
+mod debug;
 mod error;
+mod window;
 
+pub use debug::{DebugColor, DebugDraw, DebugGrid, DebugItem, DebugLayer, DebugLayers, DebugShape};
 pub use error::EngineError;
+pub use window::{MainWindow, WindowEvents, WindowRequests, WindowState};
+
 pub use pragma_core;
 pub use pragma_ecs;
+pub use pragma_math;
+pub use pragma_platform;
+pub use pragma_runtime;

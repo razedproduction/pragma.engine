@@ -1,0 +1,21 @@
+[package]
+name = "pragma_engine_input"
+description = "The input integration module of the pragma engine: keyboard and mouse state from the frame's window events, as world resources"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+# The engine is an application, not a library on crates.io (DECISIONS.md #9).
+publish = false
+
+[dependencies]
+pragma_engine_core = { workspace = true }
+pragma_input = { workspace = true }
+pragma_input_platform = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,22 @@
+[package]
+name = "pragma_engine_platform"
+description = "The platform integration module of the pragma engine: the platform runner on the main thread, window events into the frame, suspend on minimize"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+# The engine is an application, not a library on crates.io (DECISIONS.md #9).
+publish = false
+
+[dependencies]
+pragma_engine_core = { workspace = true }
+
+[dev-dependencies]
+pragma_platform = { workspace = true, features = ["scripted"] }
+
+[lints]
+workspace = true

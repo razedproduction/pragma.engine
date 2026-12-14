@@ -2,6 +2,8 @@
 
 use pragma_core::base::BaseError;
 use pragma_ecs::EcsError;
+use pragma_platform::PlatformError;
+use pragma_runtime::RuntimeError;
 
 /// Every failure of the engine assembly.
 ///
@@ -26,7 +28,7 @@ use pragma_ecs::EcsError;
 /// assert!(error.is_stale_id());
 /// assert!(!error.is_out_of_memory());
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum EngineError {
     /// A primitive of pragma_core failed: a stale handle, an exhausted pool, out of memory.
@@ -36,6 +38,20 @@ pub enum EngineError {
     /// command that could not be applied.
     #[error(transparent)]
     Ecs(#[from] EcsError),
+    /// The runtime failed: a module graph that does not build, a module that failed to start, a
+    /// frame of an app that is not running.
+    #[error(transparent)]
+    Runtime(#[from] RuntimeError),
+    /// The platform failed: a window that cannot be created, a lost event loop.
+    #[error(transparent)]
+    Platform(#[from] PlatformError),
+    /// A GPU or another device the engine needs is missing (no adapter can present to the
+    /// window).
+    #[error("{what} is not available")]
+    Unavailable {
+        /// What is missing.
+        what: &'static str,
+    },
 }
 
 impl EngineError {
@@ -51,7 +67,9 @@ impl EngineError {
     pub fn is_out_of_memory(&self) -> bool {
         matches!(
             self,
-            Self::Base(BaseError::OutOfMemory { .. }) | Self::Ecs(EcsError::OutOfMemory { .. })
+            Self::Base(BaseError::OutOfMemory { .. })
+                | Self::Ecs(EcsError::OutOfMemory { .. })
+                | Self::Runtime(RuntimeError::OutOfMemory { .. })
         )
     }
 

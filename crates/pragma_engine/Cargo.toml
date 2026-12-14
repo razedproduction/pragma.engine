@@ -14,11 +14,14 @@ publish = false
 
 [dependencies]
 pragma_engine_core = { workspace = true }
+pragma_engine_input = { workspace = true }
+pragma_engine_physics = { workspace = true }
+pragma_engine_platform = { workspace = true }
+pragma_engine_renderer = { workspace = true }
 
-# The `clear` example of stage E0; the platform and the RHI become dependencies of the integration
-# modules in E1 (docs/roadmap.md).
+# The `clear` example of stage E0: a platform window and the RHI, without the modules.
 [dev-dependencies]
-pragma_platform = { workspace = true }
+pragma_platform = { workspace = true, features = ["winit", "scripted"] }
 pragma_rhi = { workspace = true }
 
 [lints]

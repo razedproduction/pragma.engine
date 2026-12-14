@@ -10,16 +10,16 @@
 unsafe_allowed = []
 
 [crates]
-pragma_engine_core = 0          # errors, re-exports of pragma_core and pragma_ecs; later DebugDraw (E1)
-pragma_engine      = 2          # the assembly: the app with its modules, the facade
-# pragma_engine_platform = 1    # the platform runner on the main thread (stage E1)
-# pragma_engine_input    = 1    # input state as resources (E1)
-# pragma_engine_renderer = 1    # extract into SceneCommands, the render stage, DebugDraw (E1)
-# pragma_engine_physics  = 1    # bodies from components, one step per FixedUpdate, debug draw (E1)
+pragma_engine_core     = 0      # errors, DebugDraw, the main window's shared types, re-exports
+pragma_engine_platform = 1      # the platform runner on the main thread, window state (E1)
+pragma_engine_input    = 1      # input state as resources (E1)
+pragma_engine_renderer = 1      # extract into SceneCommands, the render stage, DebugDraw (E1)
+pragma_engine_physics  = 1      # bodies from components, one step per FixedUpdate, debug draw (E1)
+pragma_engine          = 2      # the assembly: the app with its modules, the facade
+sandbox                = 3      # binary: the visual debugging scene (E1)
 # pragma_engine_ui       = 1    # UiInput from FrameInput, UiOutput to the renderer (E2)
 # pragma_engine_assets   = 1    # requests, completions through FrameInput, hot reload (E4)
 # pragma_engine_audio    = 1    # listeners and emitters (after E4)
-# sandbox                = 3    # binary: the visual debugging scene (E1)
 # pragma-editor          = 3    # binary: the editor (E3)
 # pragma-player          = 3    # binary: the game without the editor (E4)
 
