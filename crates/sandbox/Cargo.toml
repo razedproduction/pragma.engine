@@ -1,6 +1,6 @@
 [package]
 name = "sandbox"
-description = "The pragma engine's visual debugging scene: primitives, a fly / orbit camera, physics with its debug drawing, pause and single step"
+description = "The pragma engine's visual debugging scene: primitives, a fly / orbit camera, physics with its debug drawing, pause and single step, debug panels"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -20,6 +20,8 @@ path = "src/main.rs"
 pragma_engine = { workspace = true }
 # The OS window of the binaries: pragma_platform's winit backend (DECISIONS.md #6).
 pragma_platform = { workspace = true, features = ["winit"] }
+# Screenshots and video frames of `--demo`.
+png = { workspace = true }
 
 [dev-dependencies]
 pragma_platform = { workspace = true, features = ["winit", "scripted"] }

@@ -15,10 +15,12 @@ runtime and the editor stay libraries that never depend on this repository (DECI
 
 ## Status
 
-**E1: the sandbox.** The runtime with the platform, input, renderer and physics integration
-modules and `DebugDraw`, and the `sandbox` binary: falling boxes with their colliders and
-contacts, a grid, a free camera, pause and single step (`cargo run -p sandbox --release`). The
-first goal is a **minimal working editor** to debug the components visually. The way there is in the [roadmap](docs/roadmap.md): thin **editor slices** of each
+**E2: the first UI.** The runtime with the platform, input, renderer, physics and UI
+integration modules and `DebugDraw`, and the `sandbox` binary: falling boxes with their
+colliders and contacts, a grid, a free camera, and immediate debug panels over the scene — frame
+and phase times, counters, debug layer toggles, play / pause / step / time scale — with resize
+and DPI changes handled (`cargo run -p sandbox --release`; `-- --demo DIR` records the scripted
+session as PNG frames, as CI does for its `engine-e2-media` artifact). The first goal is a **minimal working editor** to debug the components visually. The way there is in the [roadmap](docs/roadmap.md): thin **editor slices** of each
 component, taken from their own milestones ahead of order, assembled and checked here.
 
 ## The pragma ecosystem

@@ -39,8 +39,28 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
     step, time scale, debug layer toggles; its smoke run (`--frames 120`) in CI on Win32 (WARP),
     X11 and Wayland (lavapipe).
 
+- E2, the first UI (DECISIONS #20–#23):
+  - `pragma_engine_ui`: `UiModule` — `UiInput` from the frame's platform events (logical
+    pixels, scale factor and resize followed), one immediate UI frame at the end of `PreUpdate`
+    with the modules' `UiPanels`, `UiCapture` (the input the UI took) and `UiStats`, the output to
+    the renderer's UI path through pragma_ui_renderer's `UiBridge` into a `UiSink`;
+    `OverlayWidgets` (`overlay`, `floating` windows at an `Anchor`); `UiModuleError`.
+  - `pragma_engine_renderer`: the UI path (`UiRenderer`) in every app; `RenderConfig::with_capture`,
+    an offscreen mirror of the window read back through `ScreenCapture` (`CapturedFrame`);
+    `RenderAssets::capture_surface`.
+  - `pragma_engine_platform`: `PlatformRunner::with_script`, synthetic events after each pump.
+  - `pragma_engine::modules` adds the UI module with `pragma_engine::ui_sink`; the prelude has the
+    UI's names.
+  - The sandbox's debug panels: frame and phase times, counters, debug layer toggles, play /
+    pause / step / reset / time scale, camera mode; the pointer over a panel is not the camera's.
+    `--demo DIR`: a scripted session on a real window captured to PNG; CI's `engine-e2-media`
+    artifact with screenshots, an MP4 and a GIF on Win32 (WARP), X11 and Wayland (lavapipe).
+
 ### Changed
 
+- pragma_renderer moves to its `main` after slice R2 (`179e091`) with the `2d` feature; the
+  camera extract is shared by the window and its capture mirror.
+- `deny.toml` allows pragma.component-ui and the OFL-1.1 license of its bundled font.
 - `pragma_ecs` 1.1.0 (manual event update for the runtime, ecs E1).
 - `pragma_platform` pinned to its `main` (`6a4c6b8`), the revision pragma_input's bridge pins, so
   the tree has one platform (DECISIONS #13).

@@ -127,6 +127,10 @@ fn window_state(
 /// tests).
 type Hook<'p, P> = Box<dyn FnMut(&mut P, u64) + 'p>;
 
+/// A script of synthetic events: called after every pump with the frame's index, it appends
+/// events that enter the frame after the platform's own (scripted demos on a real window).
+type Script<'p> = Box<dyn FnMut(u64, &mut Vec<PlatformEvent>) + 'p>;
+
 /// The runner of the main thread (runtime DECISIONS #36). See the [crate docs](crate).
 pub struct PlatformRunner<'p, P: PlatformBackend> {
     platform: &'p mut P,
@@ -134,6 +138,7 @@ pub struct PlatformRunner<'p, P: PlatformBackend> {
     clock: Box<dyn Clock + 'p>,
     limit: Option<u64>,
     hook: Option<Hook<'p, P>>,
+    script: Option<Script<'p>>,
 }
 
 impl<P: PlatformBackend> fmt::Debug for PlatformRunner<'_, P> {
@@ -155,6 +160,7 @@ impl<'p, P: PlatformBackend> PlatformRunner<'p, P> {
             clock: Box::new(SystemClock::new()),
             limit: None,
             hook: None,
+            script: None,
         }
     }
 
@@ -169,6 +175,16 @@ impl<'p, P: PlatformBackend> PlatformRunner<'p, P> {
     #[must_use]
     pub fn with_clock(mut self, clock: impl Clock + 'p) -> Self {
         self.clock = Box::new(clock);
+        self
+    }
+
+    /// Calls `script` with the frame's index after every pump: the events it appends enter the
+    /// frame after the platform's own, as if the platform had sent them (synthetic pointer and
+    /// keyboard input, scale factor changes). Every event goes through the same path as a real
+    /// one: `FrameInput::events`, the window state, input and UI.
+    #[must_use]
+    pub fn with_script(mut self, script: impl FnMut(u64, &mut Vec<PlatformEvent>) + 'p) -> Self {
+        self.script = Some(Box::new(script));
         self
     }
 
@@ -199,6 +215,7 @@ impl<P: PlatformBackend> Runner for PlatformRunner<'_, P> {
             control.push(ControlEvent::Suspend);
         }
         let mut frames = 0_u64;
+        let mut scripted = Vec::new();
         while self.limit.is_none_or(|limit| frames < limit) && !app.exit_requested() {
             if let Some(hook) = &mut self.hook {
                 hook(self.platform, frames);
@@ -213,7 +230,11 @@ impl<P: PlatformBackend> Runner for PlatformRunner<'_, P> {
             input.clear();
             input.now = self.clock.now();
             input.control.append(&mut control);
-            for event in events.iter() {
+            scripted.clear();
+            if let Some(script) = &mut self.script {
+                script(frames, &mut scripted);
+            }
+            for event in events.iter().chain(scripted.iter()) {
                 if event.window() == Some(self.window) {
                     match event {
                         PlatformEvent::CloseRequested { .. } => {

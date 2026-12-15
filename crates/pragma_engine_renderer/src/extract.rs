@@ -17,7 +17,7 @@ use pragma_renderer::d3::{
     self, Camera, CameraId, DebugCommands, Grid, MeshInstance, MeshInstanceId, Scene3dCommands,
 };
 
-use crate::resources::{Camera3d, Mesh3d, RenderAssets, RenderStats};
+use crate::resources::{Camera3d, CapturedFrame, Mesh3d, RenderAssets, RenderStats, ScreenCapture};
 
 /// The render buffer (runtime DECISIONS #11): filled by `Extract`, consumed by the render task.
 #[derive(Debug, Default)]
@@ -29,6 +29,12 @@ pub(crate) struct RenderFrame {
     input: Option<FrameInput>,
     visible: bool,
     report: Option<FrameReport>,
+    /// The window's size in this frame.
+    size: (u32, u32),
+    /// Whether the render task reads the capture surface back after this frame.
+    capture: bool,
+    /// The texels read back, for the next `Extract`.
+    captured: Option<CapturedFrame>,
 }
 
 impl RenderFrame {
@@ -54,6 +60,23 @@ impl RenderFrame {
     pub(crate) fn set_report(&mut self, report: FrameReport) {
         self.report = Some(report);
     }
+
+    /// The frame number of a requested capture.
+    pub(crate) fn capture_requested(&self) -> Option<u64> {
+        if self.capture {
+            self.input.map(|input| input.frame())
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn size(&self) -> (u32, u32) {
+        self.size
+    }
+
+    pub(crate) fn set_captured(&mut self, captured: CapturedFrame) {
+        self.captured = Some(captured);
+    }
 }
 
 /// What the renderer was last told about an entity.
@@ -69,6 +92,10 @@ struct Sent<I, V> {
 pub(crate) struct ExtractState {
     ids: IdSpace,
     surface: SurfaceId,
+    /// The offscreen mirror of the window for captures ([`RenderConfig::with_capture`]).
+    ///
+    /// [`RenderConfig::with_capture`]: crate::RenderConfig::with_capture
+    capture: Option<SurfaceId>,
     window: Option<WindowId>,
     size: (u32, u32),
     minimized: bool,
@@ -76,18 +103,22 @@ pub(crate) struct ExtractState {
     generation: u64,
     meshes: BTreeMap<Entity, Sent<MeshInstanceId, MeshInstance>>,
     cameras: BTreeMap<Entity, Sent<CameraId, Camera>>,
+    /// The same cameras on the capture surface.
+    mirrored: BTreeMap<Entity, Sent<CameraId, Camera>>,
 }
 
 impl ExtractState {
     pub(crate) fn new(
         ids: IdSpace,
         surface: SurfaceId,
+        capture: Option<SurfaceId>,
         window: Option<WindowId>,
         size: (u32, u32),
     ) -> Self {
         Self {
             ids,
             surface,
+            capture,
             window,
             size,
             minimized: false,
@@ -95,6 +126,7 @@ impl ExtractState {
             generation: 0,
             meshes: BTreeMap::new(),
             cameras: BTreeMap::new(),
+            mirrored: BTreeMap::new(),
         }
     }
 
@@ -205,6 +237,7 @@ type Outputs<'w> = (
     ResMut<'w, ExtractState>,
     ResMut<'w, RenderFrame>,
     ResMut<'w, RenderStats>,
+    ResMut<'w, ScreenCapture>,
 );
 
 /// The `Extract` system of the module.
@@ -214,12 +247,16 @@ pub(crate) fn extract(
     (time, mut events): Inputs<'_, '_>,
     mut debug: ResMut<DebugDraw>,
     mut assets: ResMut<RenderAssets>,
-    (mut state, mut frame, mut stats): Outputs<'_>,
+    (mut state, mut frame, mut stats, mut capture): Outputs<'_>,
 ) -> Result<(), EcsError> {
     let state = &mut *state;
     if let Some(report) = frame.report.take() {
         stats.record(report);
     }
+    if let Some(captured) = frame.captured.take() {
+        capture.deliver(captured);
+    }
+    frame.capture = state.capture.is_some() && capture.take_request();
     state.generation = state.generation.wrapping_add(1);
     let generation = state.generation;
     let mut commands = assets.take();
@@ -264,49 +301,29 @@ pub(crate) fn extract(
         alive
     });
 
-    // Cameras of the main window.
-    let target = RenderTarget::Surface(state.surface);
+    // Cameras of the main window, and of its capture mirror.
+    let mut views = Vec::new();
     for (entity, camera, global) in cameras.iter()? {
-        let Some(transform) = large(global) else {
-            continue;
-        };
-        let value = Camera {
-            position: transform.translation,
-            rotation: transform.rotation,
-            projection: camera.projection,
-            viewport: camera.viewport,
-            exposure: camera.exposure,
-            background: camera.background,
-            order: camera.order,
-            active: camera.active,
-            ..Camera::new(target)
-        };
-        match state.cameras.get_mut(&entity) {
-            Some(sent) => {
-                sent.seen = generation;
-                if sent.value != value {
-                    commands.update_camera(sent.id, value);
-                    sent.value = value;
-                }
-            }
-            None => {
-                let id = commands.spawn_camera(value);
-                let sent = Sent {
-                    id,
-                    value,
-                    seen: generation,
-                };
-                state.cameras.insert(entity, sent);
-            }
+        if let Some(transform) = large(global) {
+            views.push((entity, *camera, transform));
         }
     }
-    state.cameras.retain(|_, sent| {
-        let alive = sent.seen == generation;
-        if !alive {
-            commands.despawn_camera(sent.id);
-        }
-        alive
-    });
+    sync_cameras(
+        &views,
+        RenderTarget::Surface(state.surface),
+        &mut state.cameras,
+        generation,
+        &mut commands,
+    );
+    if let Some(capture) = state.capture {
+        sync_cameras(
+            &views,
+            RenderTarget::Surface(capture),
+            &mut state.mirrored,
+            generation,
+            &mut commands,
+        );
+    }
 
     // The frame's debug shapes, then a clean list for the next frame.
     for item in debug.items() {
@@ -321,6 +338,7 @@ pub(crate) fn extract(
         frame.resize = resize;
     }
     frame.visible = state.visible();
+    frame.size = state.size;
     frame.input = Some(FrameInput::new(
         time.frame.get(),
         time.elapsed_secs(),
@@ -332,6 +350,54 @@ pub(crate) fn extract(
         .get_mut()
         .unwrap_or_else(PoisonError::into_inner) = Some(commands);
     Ok(())
+}
+
+/// Sends the cameras of one target: new, changed, gone.
+fn sync_cameras(
+    views: &[(Entity, Camera3d, LargeTransform)],
+    target: RenderTarget,
+    sent: &mut BTreeMap<Entity, Sent<CameraId, Camera>>,
+    generation: u64,
+    commands: &mut SceneCommands,
+) {
+    for &(entity, camera, transform) in views {
+        let value = Camera {
+            position: transform.translation,
+            rotation: transform.rotation,
+            projection: camera.projection,
+            viewport: camera.viewport,
+            exposure: camera.exposure,
+            background: camera.background,
+            order: camera.order,
+            active: camera.active,
+            ..Camera::new(target)
+        };
+        match sent.get_mut(&entity) {
+            Some(sent) => {
+                sent.seen = generation;
+                if sent.value != value {
+                    commands.update_camera(sent.id, value);
+                    sent.value = value;
+                }
+            }
+            None => {
+                let id = commands.spawn_camera(value);
+                let entry = Sent {
+                    id,
+                    value,
+                    seen: generation,
+                };
+                sent.insert(entity, entry);
+            }
+        }
+    }
+    sent.retain(|_, sent| {
+        let alive = sent.seen == generation;
+        if !alive {
+            commands.despawn_camera(sent.id);
+        }
+        alive
+    });
 }
 
 fn same_mesh(sent: &MeshInstance, mesh: MeshId, material: MaterialId, visible: bool) -> bool {

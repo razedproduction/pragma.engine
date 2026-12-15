@@ -18,6 +18,7 @@ pragma_engine_input = { workspace = true }
 pragma_engine_physics = { workspace = true }
 pragma_engine_platform = { workspace = true }
 pragma_engine_renderer = { workspace = true }
+pragma_engine_ui = { workspace = true }
 
 # The `clear` example of stage E0: a platform window and the RHI, without the modules.
 [dev-dependencies]

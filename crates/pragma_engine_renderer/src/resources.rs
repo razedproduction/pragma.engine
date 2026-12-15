@@ -97,13 +97,19 @@ pub struct RenderAssets {
     // so it is never locked.
     commands: Mutex<SceneCommands>,
     surface: SurfaceId,
+    capture: Option<SurfaceId>,
 }
 
 impl RenderAssets {
-    pub(crate) fn new(commands: SceneCommands, surface: SurfaceId) -> Self {
+    pub(crate) fn new(
+        commands: SceneCommands,
+        surface: SurfaceId,
+        capture: Option<SurfaceId>,
+    ) -> Self {
         Self {
             commands: Mutex::new(commands),
             surface,
+            capture,
         }
     }
 
@@ -118,6 +124,14 @@ impl RenderAssets {
     #[must_use]
     pub const fn surface(&self) -> SurfaceId {
         self.surface
+    }
+
+    /// The offscreen mirror of the main window that [`ScreenCapture`] reads back, when captures
+    /// are on ([`RenderConfig::with_capture`](crate::RenderConfig::with_capture)): cameras are
+    /// drawn to it as to the window, and an overlay (the UI) records its layers for it too.
+    #[must_use]
+    pub const fn capture_surface(&self) -> Option<SurfaceId> {
+        self.capture
     }
 
     /// Takes the frame's commands, leaving an empty batch.
@@ -162,5 +176,91 @@ impl RenderStats {
             .saturating_add(u64::from(report.dropped_warnings));
         self.warnings = self.warnings.saturating_add(warnings);
         self.last = Some(report);
+    }
+}
+
+/// A frame read back from the capture surface: RGBA, 8 bits per channel, sRGB-encoded, opaque,
+/// rows top first, tightly packed.
+#[derive(Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CapturedFrame {
+    /// The runtime's frame number of the captured frame.
+    pub frame: u64,
+    /// The width in pixels.
+    pub width: u32,
+    /// The height in pixels.
+    pub height: u32,
+    /// `width × height × 4` bytes.
+    pub rgba: Vec<u8>,
+}
+
+impl CapturedFrame {
+    pub(crate) fn new(frame: u64, width: u32, height: u32, rgba: Vec<u8>) -> Self {
+        Self {
+            frame,
+            width,
+            height,
+            rgba,
+        }
+    }
+}
+
+impl std::fmt::Debug for CapturedFrame {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CapturedFrame")
+            .field("frame", &self.frame)
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("bytes", &self.rgba.len())
+            .finish()
+    }
+}
+
+/// Screenshots of the main window, read back from its offscreen mirror: a world resource.
+///
+/// Only with [`RenderConfig::with_capture`](crate::RenderConfig::with_capture); otherwise a
+/// request is dropped. A request made up to `PostUpdate` captures the frame being built; the
+/// texels arrive a frame or two later (the render stage runs after `Extract` and returns its
+/// buffer the next frame), with that frame's number.
+///
+/// ```
+/// let mut capture = pragma_engine_renderer::ScreenCapture::default();
+/// capture.request();
+/// assert!(capture.take().is_none()); // nothing rendered yet
+/// ```
+#[derive(Debug, Default)]
+pub struct ScreenCapture {
+    requested: bool,
+    ready: Vec<CapturedFrame>,
+    /// Frames captured since the start.
+    pub captured: u64,
+}
+
+impl ScreenCapture {
+    /// Captures the frame being built.
+    pub fn request(&mut self) {
+        self.requested = true;
+    }
+
+    /// The oldest frame read back and not taken yet.
+    pub fn take(&mut self) -> Option<CapturedFrame> {
+        if self.ready.is_empty() {
+            None
+        } else {
+            Some(self.ready.remove(0))
+        }
+    }
+
+    pub(crate) fn take_request(&mut self) -> bool {
+        std::mem::take(&mut self.requested)
+    }
+
+    pub(crate) fn deliver(&mut self, frame: CapturedFrame) {
+        self.captured = self.captured.saturating_add(1);
+        // A reader that stops taking frames keeps only the latest few.
+        if self.ready.len() >= 8 {
+            self.ready.remove(0);
+        }
+        self.ready.push(frame);
     }
 }

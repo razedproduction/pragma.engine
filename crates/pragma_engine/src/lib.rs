@@ -1,7 +1,7 @@
 //! The pragma engine: the runtime, the components and the editor assembled into one application.
 //!
-//! **Status: E1, the sandbox.** This crate is the assembly the binaries build on: the runtime
-//! with the integration modules of stage E1 (`docs/roadmap.md` in the repository):
+//! **Status: E2, the first UI.** This crate is the assembly the binaries build on: the runtime
+//! with the integration modules of stages E1 and E2 (`docs/roadmap.md` in the repository):
 //!
 //! | Stage | Joins | Binary |
 //! |---|---|---|
@@ -40,9 +40,14 @@ pub use pragma_engine_input as input;
 pub use pragma_engine_physics as physics;
 pub use pragma_engine_platform as platform;
 pub use pragma_engine_renderer as renderer;
+pub use pragma_engine_ui as ui;
 
+use pragma_engine_core::pragma_ecs::World;
 use pragma_engine_core::pragma_platform::{PlatformBackend, WindowId};
 use pragma_engine_core::pragma_runtime::prelude::AppBuilder;
+use pragma_engine_renderer::RenderAssets;
+use pragma_engine_renderer::pragma_renderer::core::RenderTarget;
+use pragma_engine_ui::UiSink;
 
 /// The items a binary or a game module uses, in one import: the runtime's prelude, the engine's
 /// shared types and the modules.
@@ -55,11 +60,16 @@ pub mod prelude {
     pub use pragma_engine_input::{Input, InputModule, KeyCode, MouseButton};
     pub use pragma_engine_physics::{Collider, PhysicsModule, PhysicsStats, RigidBody};
     pub use pragma_engine_platform::{PlatformModule, PlatformRunner};
-    pub use pragma_engine_renderer::{Camera3d, Mesh3d, RenderAssets, RenderModule, RenderStats};
+    pub use pragma_engine_renderer::{
+        Camera3d, Mesh3d, RenderAssets, RenderModule, RenderStats, ScreenCapture,
+    };
+    pub use pragma_engine_ui::pragma_ui::prelude::{Im, ImWidgets};
+    pub use pragma_engine_ui::{Anchor, OverlayWidgets, UiCapture, UiModule, UiPanels, UiStats};
 }
 
-/// Adds the engine's modules of stage E1 for `window` of `platform` to `builder`: the runtime's
-/// transform hierarchy and the platform, input, physics and renderer modules.
+/// Adds the engine's modules for `window` of `platform` to `builder`: the runtime's transform
+/// hierarchy and the platform, input, physics, renderer (E1) and UI (E2) modules, the UI drawn
+/// on the renderer's main surface (and its capture mirror) through [`ui_sink`].
 ///
 /// # Errors
 ///
@@ -75,5 +85,17 @@ pub fn modules(
         .module(platform::PlatformModule::for_window(platform, window)?)?
         .module(input::InputModule::new())?
         .module(physics::PhysicsModule::default())?
-        .module(renderer::RenderModule::new(render))?)
+        .module(renderer::RenderModule::new(render))?
+        .module(ui::UiModule::new().with_sink(ui_sink))?)
+}
+
+/// Where the UI module draws: the renderer's commands of this frame, on the main window's
+/// surface and, when captures are on, on its offscreen mirror. The glue between two sibling
+/// integration modules, so it lives in the assembly (DECISIONS.md #2, #20).
+#[must_use]
+pub fn ui_sink(world: &mut World) -> Option<UiSink<'_>> {
+    let assets = world.resource_mut::<RenderAssets>()?;
+    let target = RenderTarget::Surface(assets.surface());
+    let mirror = assets.capture_surface().map(RenderTarget::Surface);
+    Some(UiSink::new(assets.commands(), target).with_mirror(mirror))
 }
