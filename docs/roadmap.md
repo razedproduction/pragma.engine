@@ -27,7 +27,7 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 |---|---|---|
 | E0 | Foundations: a window cleared by the RHI from this repository | ✅ |
 | E1 | **Sandbox**: an ECS scene of primitives, a free camera, a grid, `DebugDraw`, physics debug | ✅ |
-| E2 | **First UI**: immediate debug panels in the sandbox (frame stats, toggles, play/pause/step) | 🚧 |
+| E2 | **First UI**: immediate debug panels in the sandbox (frame stats, toggles, play/pause/step) | ✅ |
 | E3 | **Editor shell**: viewport, hierarchy, inspector, log, docking, selection, picking, gizmo, undo | 📋 |
 | E4 | **Editing and debugging**: scenes saved and loaded, play mode with restore, assets, replay | 📋 |
 
@@ -162,8 +162,8 @@ step work.
 - [x] U4, from M5: **the immediate facade** with keys and reconciliation; label, button,
       checkbox, slider / drag value, single-line text field, collapsing header, scroll area; the
       default dark theme
-- [ ] From M6: `pragma_ui_renderer` (`UiMesh` to the renderer's UI path, atlas pages by asset
-      commands): U4b, ui PR #4; the engine pins its head until it merges
+- [x] From M6: `pragma_ui_renderer` (`UiMesh` to the renderer's UI path, atlas pages by asset
+      commands): U4b, ui PR #4
 
 **pragma.component-renderer** (slice R2)
 - [x] From M4: the UI path (textured triangle lists with scissor rectangles after post, at native

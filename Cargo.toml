@@ -42,10 +42,9 @@ pragma_math = { git = "https://github.com/razedproduction/pragma.component-math"
 # (`2d`).
 pragma_renderer = { git = "https://github.com/razedproduction/pragma.component-renderer", rev = "179e09163b269edabd9cdaa1b9d5cc21a4512c23", version = "=0.0.1", default-features = false, features = ["3d", "2d"] }
 # pragma.component-ui (0.0.1, editor slices U2–U4): the immediate facade with the widgets and the
-# bundled font, and the renderer bridge `pragma_ui_renderer` (U4b). Pinned to the head of the
-# bridge's branch (ui PR #4) until it merges; then to the merge commit of its main.
-pragma_ui = { git = "https://github.com/razedproduction/pragma.component-ui", rev = "239020d7a79b109cab508765d6a7f085eb7c9fa4", version = "=0.0.1" }
-pragma_ui_renderer = { git = "https://github.com/razedproduction/pragma.component-ui", rev = "239020d7a79b109cab508765d6a7f085eb7c9fa4", version = "=0.0.1" }
+# bundled font, and the renderer bridge `pragma_ui_renderer` (U4b): its main after ui PR #4.
+pragma_ui = { git = "https://github.com/razedproduction/pragma.component-ui", rev = "a93b965e65cd51e1a5eb047ceffb7164a154e457", version = "=0.0.1" }
+pragma_ui_renderer = { git = "https://github.com/razedproduction/pragma.component-ui", rev = "a93b965e65cd51e1a5eb047ceffb7164a154e457", version = "=0.0.1" }
 # pragma.component-runtime 0.2.0: M1 and its editor slice E1 (transforms, the runner hook, single
 # steps), its main after PR #5.
 pragma_runtime = { git = "https://github.com/razedproduction/pragma.component-runtime", rev = "a19f57a765333dd7c86aaf60fdbdef1444de2e03", version = "=0.2.0", default-features = false, features = ["transform"] }
