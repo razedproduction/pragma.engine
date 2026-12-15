@@ -26,8 +26,8 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 | Stage | What you see | Status |
 |---|---|---|
 | E0 | Foundations: a window cleared by the RHI from this repository | ✅ |
-| E1 | **Sandbox**: an ECS scene of primitives, a free camera, a grid, `DebugDraw`, physics debug | 🚧 |
-| E2 | **First UI**: immediate debug panels in the sandbox (frame stats, toggles, play/pause/step) | 📋 |
+| E1 | **Sandbox**: an ECS scene of primitives, a free camera, a grid, `DebugDraw`, physics debug | ✅ |
+| E2 | **First UI**: immediate debug panels in the sandbox (frame stats, toggles, play/pause/step) | ✅ |
 | E3 | **Editor shell**: viewport, hierarchy, inspector, log, docking, selection, picking, gizmo, undo | 📋 |
 | E4 | **Editing and debugging**: scenes saved and loaded, play mode with restore, assets, replay | 📋 |
 
@@ -114,8 +114,9 @@ parallel with everything else.
       without the full preprocessor; asset commands with reserved ids
 - [x] From M3: mesh instances, lights, cameras; one directional light and a simple lit material;
       depth; sky / clear color; **debug lines and shapes**; a grid
-- [ ] Asked by the engine: `SceneCommands` that is `Sync` (or a documented reason it is not), and
-      primitive meshes (cube, sphere, plane, capsule) next to `MeshData`
+- [x] Asked by the engine: `SceneCommands` that is `Sync`, and primitive meshes (cube, sphere,
+      plane) next to `MeshData` — delivered with R2 (renderer DECISIONS #56); the sandbox keeps
+      its own capsule
 
 **pragma.component-runtime** (runtime PR #5, 0.2.0)
 - [x] From M3: `Transform`, `GlobalTransform`, `Parent`, `Children`, hierarchy commands,
@@ -151,28 +152,34 @@ step work.
 ## E2 — First UI
 
 **pragma.component-ui**
-- [ ] U2, from M2: `flex`, `stack`, `absolute`; scroll containers; the measure protocol;
+- [x] U2, from M2: `flex`, `stack`, `absolute`; scroll containers; the measure protocol;
       `DrawList` (rounded rectangles, borders, images, 9-slice); `UiMesh` with batches and clips
-- [ ] U3, from M3: fonts from bytes, one bundled open font with Latin and Cyrillic, shaping,
+- [x] U3, from M3: fonts from bytes, one bundled open font with Latin and Cyrillic, shaping,
       simple line breaking and truncation, the coverage rasterizer, the glyph atlas; bidi,
       fallback chains and MSDF later
-- [ ] U4, from M4: `UiInput` events, hit testing, capture and bubble, pointer capture, click and
+- [x] U4, from M4: `UiInput` events, hit testing, capture and bubble, pointer capture, click and
       drag, sequential keyboard focus; styles through the Rust API and theme constants (PSS later)
-- [ ] U4, from M5: **the immediate facade** with keys and reconciliation; label, button,
+- [x] U4, from M5: **the immediate facade** with keys and reconciliation; label, button,
       checkbox, slider / drag value, single-line text field, collapsing header, scroll area; the
       default dark theme
-- [ ] From M6: `pragma_ui_renderer` (`UiMesh` to the renderer's UI path, atlas pages by asset
-      commands)
+- [x] From M6: `pragma_ui_renderer` (`UiMesh` to the renderer's UI path, atlas pages by asset
+      commands): U4b, ui PR #4
 
 **pragma.component-renderer** (slice R2)
-- [ ] From M4: the UI path (textured triangle lists with scissor rectangles after post, at native
+- [x] From M4: the UI path (textured triangle lists with scissor rectangles after post, at native
       resolution)
 
 **pragma.engine**
-- [ ] `pragma_engine_ui`: `UiInput` from `FrameInput`, the UI frame in `Update`, `UiOutput` to the
-      renderer
-- [ ] Sandbox panels: frame time and phase times from `RuntimeReport`, entity count, debug layer
-      toggles, play / pause / step / time scale
+- [x] `pragma_engine_ui` (DECISIONS #20, #21): `UiInput` from the frame's platform events
+      (logical pixels, the window's scale factor and size), the UI frame at the end of
+      `PreUpdate` with the game's `UiPanels`, `UiCapture` for the game's systems, `UiOutput` to the
+      renderer's UI path through `UiBridge` (the assembly's `UiSink`)
+- [x] Sandbox panels (DECISIONS #22): frame time and phase times from `RuntimeReport`, entity
+      count, debug layer toggles, play / pause / step / time scale; the pointer over a panel is
+      not the camera's
+- [x] The scripted session on a real window (`sandbox --demo`, DECISIONS #23): captured through
+      the renderer's offscreen mirror of the window; CI's `engine-e2-media` artifact (Win32 WARP,
+      X11 and Wayland lavapipe: screenshots, MP4, GIF)
 
 **Done when:** the sandbox shows its panels on a real window with DPI changes and resize handled.
 

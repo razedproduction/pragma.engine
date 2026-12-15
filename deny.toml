@@ -23,6 +23,9 @@ allow = [
     "ISC",
     "Zlib",
     "Unicode-3.0",
+    # The Noto Sans font bundled by pragma_ui_text (the UI's `bundled-font`, ui DECISIONS #60),
+    # used by the sandbox's panels (DECISIONS.md #20).
+    "OFL-1.1",
 ]
 confidence-threshold = 0.9
 
@@ -60,4 +63,5 @@ allow-git = [
     "https://github.com/razedproduction/pragma.component-renderer",
     "https://github.com/razedproduction/pragma.component-runtime",
     "https://github.com/razedproduction/pragma.component-physics",
+    "https://github.com/razedproduction/pragma.component-ui",
 ]

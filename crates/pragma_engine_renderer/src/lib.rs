@@ -41,12 +41,13 @@ use pragma_engine_core::pragma_runtime::prelude::{
 };
 use pragma_engine_core::{DebugDraw, MainWindow, register_platform_events};
 use pragma_renderer::core::{RenderFeature, Renderer, RendererDescriptor, SurfaceDesc, SurfaceId};
+use pragma_renderer::d2::UiRenderer;
 use pragma_renderer::d3::{DebugLines, Scene3d};
 use pragma_renderer::pragma_rhi::{Backends, Instance, InstanceDescriptor, PresentMode};
 
 pub use error::RenderModuleError;
 pub use pragma_renderer;
-pub use resources::{Camera3d, Mesh3d, RenderAssets, RenderStats};
+pub use resources::{Camera3d, CapturedFrame, Mesh3d, RenderAssets, RenderStats, ScreenCapture};
 
 use extract::{ExtractState, RenderFrame};
 
@@ -83,6 +84,7 @@ pub enum RenderBackend {
 pub struct RenderConfig {
     backend: RenderBackend,
     vsync: bool,
+    capture: bool,
 }
 
 impl Default for RenderConfig {
@@ -98,6 +100,7 @@ impl RenderConfig {
         Self {
             backend,
             vsync: true,
+            capture: false,
         }
     }
 
@@ -106,6 +109,21 @@ impl RenderConfig {
     pub const fn with_vsync(mut self, vsync: bool) -> Self {
         self.vsync = vsync;
         self
+    }
+
+    /// With or without an offscreen mirror of the window that [`ScreenCapture`] reads back
+    /// (screenshots and video frames of tools and CI). The mirror follows the window's size and
+    /// draws the same cameras and UI layers, so a capture costs a second view of the scene.
+    #[must_use]
+    pub const fn with_capture(mut self, capture: bool) -> Self {
+        self.capture = capture;
+        self
+    }
+
+    /// Whether the window is mirrored for [`ScreenCapture`].
+    #[must_use]
+    pub const fn capture(&self) -> bool {
+        self.capture
     }
 
     /// The backend.
@@ -125,6 +143,8 @@ impl RenderConfig {
 struct Gpu {
     renderer: Renderer,
     surface: SurfaceId,
+    /// The offscreen mirror for captures.
+    capture: Option<SurfaceId>,
     // Dropped after the renderer (field order).
     _instance: Instance,
 }
@@ -143,6 +163,7 @@ impl std::fmt::Debug for Gpu {
         f.debug_struct("Gpu")
             .field("renderer", &self.renderer)
             .field("surface", &self.surface)
+            .field("capture", &self.capture)
             .finish_non_exhaustive()
     }
 }
@@ -186,6 +207,7 @@ impl Module for RenderModule {
         }
         register_platform_events(world);
         world.insert_resource(RenderStats::default());
+        world.insert_resource(ScreenCapture::default());
         cx.add_render_buffer::<RenderFrame>()?;
         cx.add_system(Phase::Extract, "extract", extract::extract)?;
         let gpu = Arc::clone(&self.gpu);
@@ -198,8 +220,8 @@ impl Module for RenderModule {
 
     fn start(&mut self, cx: &mut StartCx<'_>) -> Result<(), RuntimeError> {
         let (gpu, window, size) = create(self.config, cx)?;
-        let assets = RenderAssets::new(gpu.renderer.commands(), gpu.surface);
-        let state = ExtractState::new(gpu.renderer.ids(), gpu.surface, window, size);
+        let assets = RenderAssets::new(gpu.renderer.commands(), gpu.surface, gpu.capture);
+        let state = ExtractState::new(gpu.renderer.ids(), gpu.surface, gpu.capture, window, size);
         let world = cx.world();
         world.insert_resource(assets);
         world.insert_resource(state);
@@ -232,7 +254,12 @@ type Created = (
 
 fn create(config: RenderConfig, cx: &mut StartCx<'_>) -> Result<Created, RenderModuleError> {
     let features = || -> Vec<Box<dyn RenderFeature>> {
-        vec![Box::new(Scene3d::new()), Box::new(DebugLines::new())]
+        vec![
+            Box::new(Scene3d::new()),
+            Box::new(DebugLines::new()),
+            // The UI path: layers drawn after post-processing at the native resolution.
+            Box::new(UiRenderer::new()),
+        ]
     };
     let present_mode = if config.vsync {
         PresentMode::Fifo
@@ -266,9 +293,11 @@ fn create(config: RenderConfig, cx: &mut StartCx<'_>) -> Result<Created, RenderM
                     present_mode,
                 },
             )?;
+            let capture = mirror(&mut renderer, config, size)?;
             let gpu = Gpu {
                 renderer,
                 surface,
+                capture,
                 _instance: instance,
             };
             Ok((gpu, Some(main.id), size))
@@ -289,14 +318,33 @@ fn create(config: RenderConfig, cx: &mut StartCx<'_>) -> Result<Created, RenderM
                     present_mode,
                 },
             )?;
+            let capture = mirror(&mut renderer, config, (width, height))?;
             let gpu = Gpu {
                 renderer,
                 surface,
+                capture,
                 _instance: instance,
             };
             Ok((gpu, None, (width, height)))
         }
     }
+}
+
+/// The capture mirror of the window, when captures are on.
+fn mirror(
+    renderer: &mut Renderer,
+    config: RenderConfig,
+    (width, height): (u32, u32),
+) -> Result<Option<SurfaceId>, RenderModuleError> {
+    if !config.capture {
+        return Ok(None);
+    }
+    let surface = renderer.add_offscreen_surface(&SurfaceDesc {
+        width,
+        height,
+        ..SurfaceDesc::default()
+    })?;
+    Ok(Some(surface))
 }
 
 /// The render task: applies the frame's commands, follows the window and renders.
@@ -321,6 +369,11 @@ fn render(
         gpu.renderer
             .resize_surface(gpu.surface, width, height)
             .map_err(RenderModuleError::from)?;
+        if let Some(capture) = gpu.capture {
+            gpu.renderer
+                .resize_surface(capture, width, height)
+                .map_err(RenderModuleError::from)?;
+        }
     }
     let Some(frame_input) = frame.input() else {
         return Ok(RenderOutcome::Skipped);
@@ -339,5 +392,13 @@ fn render(
         RenderOutcome::Skipped
     };
     frame.set_report(report);
+    if let (Some(number), Some(capture)) = (frame.capture_requested(), gpu.capture) {
+        let (width, height) = frame.size();
+        let rgba = gpu
+            .renderer
+            .read_surface(capture)
+            .map_err(RenderModuleError::from)?;
+        frame.set_captured(CapturedFrame::new(number, width, height, rgba));
+    }
     Ok(outcome)
 }

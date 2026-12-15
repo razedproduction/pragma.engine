@@ -1,0 +1,24 @@
+[package]
+name = "pragma_engine_ui"
+description = "The UI integration module of the pragma engine: UiInput from the frame's platform events, the immediate UI frame, UiOutput to the renderer's UI path"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+# The engine is an application, not a library on crates.io (DECISIONS.md #9).
+publish = false
+
+[dependencies]
+pragma_engine_core = { workspace = true }
+# The UI component: the immediate facade, the widgets, the bundled font (default features) and
+# its renderer bridge.
+pragma_ui = { workspace = true }
+pragma_ui_renderer = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true
