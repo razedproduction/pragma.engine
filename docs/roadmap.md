@@ -28,7 +28,7 @@ Legend: ✅ done · 🚧 in progress · 📋 planned
 | E0 | Foundations: a window cleared by the RHI from this repository | ✅ |
 | E1 | **Sandbox**: an ECS scene of primitives, a free camera, a grid, `DebugDraw`, physics debug | ✅ |
 | E2 | **First UI**: immediate debug panels in the sandbox (frame stats, toggles, play/pause/step) | ✅ |
-| E3 | **Editor shell**: viewport, hierarchy, inspector, log, docking, selection, picking, gizmo, undo | 📋 |
+| E3 | **Editor shell**: viewport, hierarchy, inspector, log, docking, selection, picking, gizmo, undo | ✅ |
 | E4 | **Editing and debugging**: scenes saved and loaded, play mode with restore, assets, replay | 📋 |
 
 ## Critical path
@@ -185,37 +185,46 @@ step work.
 
 ## E3 — Editor shell
 
-**pragma.component-runtime**
-- [ ] The reflection ADR (DECISIONS #7), then from M4: `TypeRegistry` with stable names, field
-      enumeration and typed field access, a derive macro; transform and core types registered
+**pragma.component-runtime** (0.3.0, runtime PR #6, `44ad247`)
+- [x] The reflection ADR (DECISIONS #7, runtime DECISIONS #50), then from M4: `TypeRegistry`
+      with stable names, field enumeration and typed field access, a derive macro; transform and
+      core types registered
 
-**pragma.component-ui** (U5, from M7)
-- [ ] Tree with lazy children (hierarchy), virtualized list (log), menu bar and context menu,
+**pragma.component-ui** (U5, from M7; ui PR #5)
+- [x] Tree with lazy children (hierarchy), virtualized list (log), menu bar and context menu,
       property grid (`Inspect` over the registry), docking within a root (splits and tabs)
-- [ ] From M6: viewport nodes (a renderer texture inside the UI, with input forwarded)
+- [x] From M6: viewport nodes (a renderer texture inside the UI, with input forwarded)
 
-**pragma.component-renderer** (slice R3)
-- [ ] From M3: views on textures (the viewport panel); the object-id target and
-      asynchronous `pick(view, x, y)`
+**pragma.component-renderer** (slice R3, renderer PR #5, `5497e5e`)
+- [x] From M3: views on textures (the viewport panel); the object-id target and
+      asynchronous `pick(view, x, y)`; selection outlines
 
-**pragma.component-editor** (its own roadmap: E-slice of M1)
-- [ ] The editor model: selection, the command stack with undo / redo, play / pause / step
-- [ ] Panels: viewport, hierarchy, inspector, log, stats; the docked layout
-- [ ] Tools: the viewport camera, translate and rotate gizmos (hit testing on math types),
+**pragma.component-editor** (its own roadmap: E-slice of M1; editor PRs #1, #2)
+- [x] The editor model: selection, the command stack with undo / redo, play / pause / step
+- [x] Panels: viewport, hierarchy, inspector, log, stats; the docked layout
+- [x] Tools: the viewport camera, translate and rotate gizmos (hit testing on math types),
       picking through a narrow viewport contract the engine implements
 
-**pragma.engine**
-- [ ] `pragma-editor`: the app with every integration module, the editor module and the viewport
-      contract implemented over the renderer
+**pragma.engine** (DECISIONS #24–#27)
+- [x] `pragma_engine_editor`: the viewport contract over the renderer (render textures, picks
+      through `RenderPicks`, outlines, overlay lines) and the editor's frame inside the UI frame
+- [x] `pragma-editor`: the app with every integration module, the editor module, a default
+      scene of named primitives under physics with every component in the type registry; the log
+      of `tracing` events
+- [x] The scripted, self-checking session (`pragma-editor --demo`): CI's `engine-e3-media`
+      artifact on Win32 (WARP), X11 and Wayland (lavapipe)
 
 **Done when:** an entity can be selected in the viewport or the hierarchy, moved with the gizmo,
-edited in the inspector, and every change can be undone; the log shows `tracing` events.
+edited in the inspector, and every change can be undone; the log shows `tracing` events. Met:
+`pragma-editor --demo` does each of these on a real window and checks it.
 
 ## E4 — Editing and debugging
 
 - [ ] runtime, from M4: scenes in the text encoding, save and load (no prefabs or migrations
       yet); snapshots for the play mode (state restored on stop)
 - [ ] editor: add and remove components and entities, duplicate, reparent by drag and drop
+- [ ] `Mesh3d` in the inspector: asset handles that round-trip through the reflection's values
+      (renderer ids have none yet, DECISIONS #26)
 - [ ] assets M1: a VFS over a directory, glTF meshes and PNG images, async loads with ids,
       hot reload notifications (runtime AS1)
 - [ ] runtime, from M4: `FrameInput` recording and replay; the editor's timeline to scrub

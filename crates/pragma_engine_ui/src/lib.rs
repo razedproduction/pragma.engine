@@ -62,8 +62,10 @@ use pragma_engine_core::pragma_runtime::prelude::{
 use pragma_engine_core::{WindowState, register_platform_events};
 use pragma_ui::core::geometry::Size;
 use pragma_ui::core::input::InputEvent;
+use pragma_ui::core::texture::ExternalTexture;
 use pragma_ui::prelude::{Im, Ui, UiInput, UiSettings};
 use pragma_ui_renderer::pragma_renderer::core::{RenderTarget, SceneCommands};
+use pragma_ui_renderer::pragma_renderer::d2::UiTexture;
 
 pub use error::UiModuleError;
 pub use pragma_ui;
@@ -205,6 +207,67 @@ pub struct UiCapture {
     pub keyboard: bool,
 }
 
+/// The renderer's textures behind the UI's external textures (viewport nodes, ui DECISIONS
+/// #64): a world resource. A panel that shows a render texture maps its handle here; every
+/// bridge of the UI module draws the handle with the mapped texture from this frame on.
+///
+/// ```
+/// use pragma_engine_ui::UiExternals;
+/// use pragma_engine_ui::pragma_ui::core::texture::ExternalTexture;
+/// use pragma_engine_ui::pragma_ui_renderer::pragma_renderer::d2::UiTexture;
+///
+/// let mut externals = UiExternals::default();
+/// externals.set(ExternalTexture(7), Some(UiTexture::White));
+/// assert_eq!(externals.get(ExternalTexture(7)), Some(UiTexture::White));
+/// externals.set(ExternalTexture(7), None);
+/// assert_eq!(externals.get(ExternalTexture(7)), None);
+/// ```
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct UiExternals {
+    // `None` entries stay so that the bridges unmap the handle.
+    map: Vec<(ExternalTexture, Option<UiTexture>)>,
+}
+
+impl UiExternals {
+    /// Maps `handle` to `texture`, or unmaps it (`None`).
+    pub fn set(&mut self, handle: ExternalTexture, texture: Option<UiTexture>) {
+        match self.map.iter_mut().find(|(h, _)| *h == handle) {
+            Some(entry) => entry.1 = texture,
+            None => {
+                if self.map.try_reserve(1).is_ok() {
+                    self.map.push((handle, texture));
+                }
+            }
+        }
+    }
+
+    /// The texture `handle` is mapped to.
+    #[must_use]
+    pub fn get(&self, handle: ExternalTexture) -> Option<UiTexture> {
+        self.map
+            .iter()
+            .find(|(h, _)| *h == handle)
+            .and_then(|(_, t)| *t)
+    }
+
+    fn apply(&self, bridge: &mut UiBridge) {
+        for &(handle, texture) in &self.map {
+            bridge.set_external(handle, texture);
+        }
+    }
+}
+
+/// The input of the current UI frame, for panels that route it themselves (the editor's
+/// shortcuts and viewport tools): a world resource, replaced at the start of every UI frame.
+#[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
+pub struct UiFrameInput {
+    /// The frame's UI events (logical pixels of the main window).
+    pub events: Vec<InputEvent>,
+    /// The frame's real time step in seconds.
+    pub dt: f32,
+}
+
 /// What the UI did: a world resource, updated every UI frame.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
@@ -334,6 +397,8 @@ impl Module for UiModule {
         world.insert_resource(UiPanels::default());
         world.insert_resource(UiCapture::default());
         world.insert_resource(UiStats::default());
+        world.insert_resource(UiExternals::default());
+        world.insert_resource(UiFrameInput::default());
         cx.add_system(Phase::PreUpdate, "input", collect_input)?;
         let driver = Arc::clone(&self.driver);
         let sink = self.sink;
@@ -435,6 +500,10 @@ fn frame(
         .with_dt(input.dt)
         .with_scale_factor(scale as f32)
         .with_events(&input.events);
+    if let Some(frame) = world.resource_mut::<UiFrameInput>() {
+        frame.events.clone_from(&input.events);
+        frame.dt = input.dt;
+    }
     let mut panels = world.remove_resource::<UiPanels>().unwrap_or_default();
     let result = driver.ui.frame_with(pool, &ui_input, |im| {
         for (_, panel) in panels.list().iter_mut() {
@@ -453,6 +522,10 @@ fn frame(
     });
     let mut sent = (0_u64, 0_u64, 0_u64, 0_u64);
     let mut failure = None;
+    let externals = world
+        .resource::<UiExternals>()
+        .map(|e| e.clone())
+        .unwrap_or_default();
     if let Some(sink) = sink.and_then(|sink| sink(world)) {
         for target in [Some(sink.target), sink.mirror].into_iter().flatten() {
             let bridge = match driver.bridges.iter().position(|(t, _)| *t == target) {
@@ -463,6 +536,7 @@ fn frame(
                 }
             };
             let Some(bridge) = bridge else { continue };
+            externals.apply(bridge);
             match bridge.update(sink.commands, &output, layout_size) {
                 Ok(report) => {
                     sent.0 = sent.0.saturating_add(u64::from(report.frame_sent));

@@ -17,7 +17,11 @@ use pragma_renderer::d3::{
     self, Camera, CameraId, DebugCommands, Grid, MeshInstance, MeshInstanceId, Scene3dCommands,
 };
 
-use crate::resources::{Camera3d, CapturedFrame, Mesh3d, RenderAssets, RenderStats, ScreenCapture};
+use crate::resources::{
+    Camera3d, CapturedFrame, Mesh3d, PickTicket, QueuedPick, RenderAssets, RenderPicks,
+    RenderStats, ScreenCapture,
+};
+use pragma_renderer::core::PickRequest;
 
 /// The render buffer (runtime DECISIONS #11): filled by `Extract`, consumed by the render task.
 #[derive(Debug, Default)]
@@ -35,6 +39,10 @@ pub(crate) struct RenderFrame {
     capture: bool,
     /// The texels read back, for the next `Extract`.
     captured: Option<CapturedFrame>,
+    /// Picks for the renderer this frame.
+    picks: Vec<QueuedPick>,
+    /// The renderer's ids of the picks given to it, for the next `Extract`.
+    issued: Vec<(PickTicket, PickRequest)>,
 }
 
 impl RenderFrame {
@@ -76,6 +84,14 @@ impl RenderFrame {
 
     pub(crate) fn set_captured(&mut self, captured: CapturedFrame) {
         self.captured = Some(captured);
+    }
+
+    pub(crate) fn take_picks(&mut self) -> Vec<QueuedPick> {
+        std::mem::take(&mut self.picks)
+    }
+
+    pub(crate) fn set_issued(&mut self, issued: Vec<(PickTicket, PickRequest)>) {
+        self.issued = issued;
     }
 }
 
@@ -238,6 +254,7 @@ type Outputs<'w> = (
     ResMut<'w, RenderFrame>,
     ResMut<'w, RenderStats>,
     ResMut<'w, ScreenCapture>,
+    ResMut<'w, RenderPicks>,
 );
 
 /// The `Extract` system of the module.
@@ -247,12 +264,24 @@ pub(crate) fn extract(
     (time, mut events): Inputs<'_, '_>,
     mut debug: ResMut<DebugDraw>,
     mut assets: ResMut<RenderAssets>,
-    (mut state, mut frame, mut stats, mut capture): Outputs<'_>,
+    (mut state, mut frame, mut stats, mut capture, mut picks): Outputs<'_>,
 ) -> Result<(), EcsError> {
     let state = &mut *state;
+    // The picks the renderer took last frame, then the answers of its report.
+    picks.issued(std::mem::take(&mut frame.issued));
+    let answers = frame
+        .report
+        .as_ref()
+        .map(|r| r.picks.as_slice())
+        .unwrap_or_default();
+    picks.answer(
+        answers.iter().map(|a| (a.request, a.object)),
+        time.frame.get(),
+    );
     if let Some(report) = frame.report.take() {
         stats.record(report);
     }
+    frame.picks = picks.take_queued();
     if let Some(captured) = frame.captured.take() {
         capture.deliver(captured);
     }
@@ -266,9 +295,10 @@ pub(crate) fn extract(
         let Some(transform) = large(global) else {
             continue;
         };
+        // The entity is the instance's object: picks and outlines name entities.
         let instance = MeshInstance {
             visible: mesh.visible,
-            ..MeshInstance::new(mesh.mesh, mesh.material, transform)
+            ..MeshInstance::new(mesh.mesh, mesh.material, transform).with_object(entity.to_bits())
         };
         match state.meshes.get_mut(&entity) {
             Some(sent) => {

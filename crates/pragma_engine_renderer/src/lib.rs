@@ -42,12 +42,15 @@ use pragma_engine_core::pragma_runtime::prelude::{
 use pragma_engine_core::{DebugDraw, MainWindow, register_platform_events};
 use pragma_renderer::core::{RenderFeature, Renderer, RendererDescriptor, SurfaceDesc, SurfaceId};
 use pragma_renderer::d2::UiRenderer;
-use pragma_renderer::d3::{DebugLines, Scene3d};
+use pragma_renderer::d3::{DebugLines, Scene3d, SelectionOutline};
 use pragma_renderer::pragma_rhi::{Backends, Instance, InstanceDescriptor, PresentMode};
 
 pub use error::RenderModuleError;
 pub use pragma_renderer;
-pub use resources::{Camera3d, CapturedFrame, Mesh3d, RenderAssets, RenderStats, ScreenCapture};
+pub use resources::{
+    Camera3d, CapturedFrame, Mesh3d, PICK_TIMEOUT, PickState, PickTicket, RenderAssets,
+    RenderPicks, RenderStats, ScreenCapture,
+};
 
 use extract::{ExtractState, RenderFrame};
 
@@ -208,6 +211,7 @@ impl Module for RenderModule {
         register_platform_events(world);
         world.insert_resource(RenderStats::default());
         world.insert_resource(ScreenCapture::default());
+        world.insert_resource(RenderPicks::default());
         cx.add_render_buffer::<RenderFrame>()?;
         cx.add_system(Phase::Extract, "extract", extract::extract)?;
         let gpu = Arc::clone(&self.gpu);
@@ -256,6 +260,8 @@ fn create(config: RenderConfig, cx: &mut StartCx<'_>) -> Result<Created, RenderM
     let features = || -> Vec<Box<dyn RenderFeature>> {
         vec![
             Box::new(Scene3d::new()),
+            // Outlines of selected objects, from the views' object ids (the editor's selection).
+            Box::new(SelectionOutline::new()),
             Box::new(DebugLines::new()),
             // The UI path: layers drawn after post-processing at the native resolution.
             Box::new(UiRenderer::new()),
@@ -378,6 +384,13 @@ fn render(
     let Some(frame_input) = frame.input() else {
         return Ok(RenderOutcome::Skipped);
     };
+    // The frame's picks, answered in a later report.
+    let issued = frame
+        .take_picks()
+        .into_iter()
+        .map(|p| (p.ticket, gpu.renderer.pick(p.target, p.x, p.y)))
+        .collect();
+    frame.set_issued(issued);
     if !frame.visible() {
         // Suspended: a minimized window renders nothing (the commands are still applied).
         return Ok(RenderOutcome::Skipped);

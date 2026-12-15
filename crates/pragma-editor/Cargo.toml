@@ -1,0 +1,34 @@
+[package]
+name = "pragma-editor"
+description = "The pragma editor: the engine's modules, the editor module and the viewport contract over the renderer, a default scene with physics"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+# The engine is an application, not a library on crates.io (DECISIONS.md #9).
+publish = false
+
+[[bin]]
+name = "pragma-editor"
+path = "src/main.rs"
+
+[dependencies]
+pragma_engine = { workspace = true }
+pragma_engine_editor = { workspace = true }
+# The OS window of the binaries: pragma_platform's winit backend (DECISIONS.md #6).
+pragma_platform = { workspace = true, features = ["winit"] }
+# The log: `tracing` events into the editor's log panel and to stderr.
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+# Screenshots and video frames of `--demo`.
+png = { workspace = true }
+
+[dev-dependencies]
+pragma_platform = { workspace = true, features = ["winit", "scripted"] }
+
+[lints]
+workspace = true

@@ -13,7 +13,9 @@ env:
 # The checks every pragma repository runs on every PR, plus the `clear` example of E0 and the
 # `sandbox` smoke run of E1 on real windows: Win32 with WARP (D3D12), X11 under Xvfb and Wayland
 # under headless weston with lavapipe (Vulkan). E2 adds the sandbox's scripted session with its
-# panels (`--demo`), captured to PNG and assembled into a video: the `engine-e2-media` artifact.
+# panels (`--demo`), captured to PNG and assembled into a video; E3 adds `pragma-editor`'s smoke run
+# and its scripted, self-checking session (`--demo`): both sessions are the `engine-e3-media`
+# artifact.
 # Golden images join in their stage (docs/roadmap.md).
 #
 # Unpublished siblings are public git dependencies pinned by `rev`: no token (DECISIONS.md #12).
@@ -44,6 +46,10 @@ jobs:
       - name: sandbox (Win32, WARP)
         if: runner.os == 'Windows'
         run: cargo run -p sandbox -- --frames 120 --no-vsync
+      # E3: the editor for a number of frames.
+      - name: pragma-editor (Win32, WARP)
+        if: runner.os == 'Windows'
+        run: cargo run -p pragma-editor -- --frames 120 --no-vsync
       - name: window systems and lavapipe
         if: runner.os == 'Linux'
         run: |
@@ -59,6 +65,7 @@ jobs:
           sleep 1
           DISPLAY=:99 cargo run -p pragma_engine --example clear -- --frames 120
           DISPLAY=:99 cargo run -p sandbox -- --frames 120 --no-vsync
+          DISPLAY=:99 cargo run -p pragma-editor -- --frames 120 --no-vsync
         env:
           WAYLAND_DISPLAY: ""
       - name: clear and sandbox (Wayland under headless weston, lavapipe)
@@ -71,15 +78,19 @@ jobs:
           for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-ci" ] && break; sleep 0.1; done
           WAYLAND_DISPLAY=wayland-ci cargo run -p pragma_engine --example clear -- --frames 120
           WAYLAND_DISPLAY=wayland-ci cargo run -p sandbox -- --frames 120 --no-vsync
+          WAYLAND_DISPLAY=wayland-ci cargo run -p pragma-editor -- --frames 120 --no-vsync
         env:
           DISPLAY: ""
 
   # E2: the sandbox's panels on a real window — the scripted session (pause, single steps, debug
-  # layers, time scale, a resize, a 150 % scale factor) read back every frame, screenshots, an
-  # MP4 and a GIF. The software adapter is required: WARP (D3D12) on Win32, lavapipe on X11
-  # under Xvfb and on Wayland under headless weston.
+  # layers, time scale, a resize, a 150 % scale factor). E3: the editor's scripted session (a pick
+  # in the viewport, the hierarchy, translate and rotate gizmos, the inspector, undo / redo, play /
+  # pause / step, a dock tab moved, a resize), which checks itself and fails the job otherwise.
+  # Both read back every frame: screenshots, an MP4 and a GIF each. The software adapter is
+  # required: WARP (D3D12) on Win32, lavapipe on X11 under Xvfb and on Wayland under headless
+  # weston.
   media:
-    name: sandbox demo on ${{ matrix.name }} (images, video)
+    name: sandbox and editor demos on ${{ matrix.name }} (images, video)
     strategy:
       fail-fast: false
       matrix:
@@ -106,19 +117,22 @@ jobs:
       - name: ffmpeg
         if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
-      - name: sandbox --demo (Win32, WARP)
+      - name: demos (Win32, WARP)
         if: matrix.name == 'win32-warp'
-        run: cargo run --release -p sandbox -- --demo target/demo
-      - name: sandbox --demo (X11 under Xvfb, lavapipe)
+        run: |
+          cargo run --release -p sandbox -- --demo target/demo
+          cargo run --release -p pragma-editor -- --demo target/demo-editor
+      - name: demos (X11 under Xvfb, lavapipe)
         if: matrix.name == 'x11-lavapipe'
         shell: bash
         run: |
           Xvfb :99 -screen 0 1600x1000x24 &
           sleep 1
           DISPLAY=:99 cargo run --release -p sandbox -- --demo target/demo
+          DISPLAY=:99 cargo run --release -p pragma-editor -- --demo target/demo-editor
         env:
           WAYLAND_DISPLAY: ""
-      - name: sandbox --demo (Wayland under headless weston, lavapipe)
+      - name: demos (Wayland under headless weston, lavapipe)
         if: matrix.name == 'wayland-lavapipe'
         shell: bash
         run: |
@@ -127,35 +141,40 @@ jobs:
           weston --backend=headless --socket=wayland-ci --idle-time=0 --width=1600 --height=1000 &
           for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-ci" ] && break; sleep 0.1; done
           WAYLAND_DISPLAY=wayland-ci cargo run --release -p sandbox -- --demo target/demo
+          WAYLAND_DISPLAY=wayland-ci cargo run --release -p pragma-editor -- --demo target/demo-editor
         env:
           DISPLAY: ""
       - name: video
         shell: bash
         run: |
-          src="target/demo"
+          video() { # source directory, output directory, name
+            mkdir -p "$2"
+            cp -r "$1/shots" "$2/shots"
+            ffmpeg -loglevel error -y -framerate 30 -i "$1/video/%04d.png" -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$2/$3.mp4"
+            ffmpeg -loglevel error -y -framerate 30 -i "$1/video/%04d.png" -vf "fps=15,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer" "$2/$3.gif"
+            ls -l "$2" "$2/shots"
+          }
           out="target/media/${{ matrix.name }}"
-          mkdir -p "$out"
-          cp -r "$src/shots" "$out/shots"
-          ffmpeg -loglevel error -y -framerate 30 -i "$src/video/%04d.png" -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$out/sandbox_e2.mp4"
-          ffmpeg -loglevel error -y -framerate 30 -i "$src/video/%04d.png" -vf "fps=15,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer" "$out/sandbox_e2.gif"
-          ls -l "$out" "$out/shots"
+          video target/demo-editor "$out/editor" editor_e3
+          cp target/demo-editor/log.txt "$out/editor/log.txt"
+          video target/demo "$out/sandbox" sandbox_e2
       - uses: actions/upload-artifact@v4
         with:
-          name: engine-e2-media-${{ matrix.name }}
+          name: engine-e3-media-${{ matrix.name }}
           path: target/media
           if-no-files-found: error
 
   media-merge:
-    name: engine-e2-media
+    name: engine-e3-media
     needs: media
     runs-on: ubuntu-latest
     steps:
       # One artifact with every platform: `win32-warp/`, `x11-lavapipe/`, `wayland-lavapipe/`,
-      # each with its shots, an MP4 and a GIF.
+      # each with `editor/` and `sandbox/`: shots, an MP4 and a GIF.
       - uses: actions/upload-artifact/merge@v4
         with:
-          name: engine-e2-media
-          pattern: engine-e2-media-*
+          name: engine-e3-media
+          pattern: engine-e3-media-*
 
   msrv:
     name: MSRV (1.89)
