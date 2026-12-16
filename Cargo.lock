@@ -1698,7 +1698,7 @@ dependencies = [
 [[package]]
 name = "pragma_editor"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-editor?rev=54a695e86569bd57c9808f32ef61fa55e26ffad0#54a695e86569bd57c9808f32ef61fa55e26ffad0"
+source = "git+https://github.com/razedproduction/pragma.component-editor?rev=7c89c9b37ef38e8217294a1fffd7e0d9450dc734#7c89c9b37ef38e8217294a1fffd7e0d9450dc734"
 dependencies = [
  "pragma_editor_core",
  "pragma_editor_panels",
@@ -1710,7 +1710,7 @@ dependencies = [
 [[package]]
 name = "pragma_editor_core"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-editor?rev=54a695e86569bd57c9808f32ef61fa55e26ffad0#54a695e86569bd57c9808f32ef61fa55e26ffad0"
+source = "git+https://github.com/razedproduction/pragma.component-editor?rev=7c89c9b37ef38e8217294a1fffd7e0d9450dc734#7c89c9b37ef38e8217294a1fffd7e0d9450dc734"
 dependencies = [
  "pragma_ecs",
  "pragma_math",
@@ -1723,7 +1723,7 @@ dependencies = [
 [[package]]
 name = "pragma_editor_panels"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-editor?rev=54a695e86569bd57c9808f32ef61fa55e26ffad0#54a695e86569bd57c9808f32ef61fa55e26ffad0"
+source = "git+https://github.com/razedproduction/pragma.component-editor?rev=7c89c9b37ef38e8217294a1fffd7e0d9450dc734#7c89c9b37ef38e8217294a1fffd7e0d9450dc734"
 dependencies = [
  "pragma_editor_core",
  "pragma_ui",
