@@ -4,6 +4,11 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 
 ## [Unreleased]
 
+### Changed
+
+- The editor viewport and demo use persistent scene ids. Pass the scene world as the
+  first argument to `RenderHost::new`. Delayed picks of deleted entities are discarded.
+
 ### Added
 
 - Optional sandbox glTF project with asynchronous base color loading and PNG replacement through frame input. Assets pinned at the M1 review head `f8ae29f`; asset results enter the input before the editor's input filter.

@@ -408,7 +408,12 @@ mod tests {
             .map(|s| *s)
             .ok_or("no scene")?;
         assert_eq!(
-            app.world().get::<Name>(scene.crate_box).map(Name::as_str),
+            app.world()
+                .get::<Name>(pragma_engine_editor::pragma_editor::core::resolve(
+                    app.world(),
+                    scene.crate_box
+                )?)
+                .map(Name::as_str),
             Some("Crate")
         );
 
@@ -418,7 +423,8 @@ mod tests {
         assert_eq!(steps(&app), before);
 
         // Select, edit a field, undo: the transform is back exactly.
-        let start = app.world().get::<Transform>(scene.ball).copied();
+        let ball = pragma_engine_editor::pragma_editor::core::resolve(app.world(), scene.ball)?;
+        let start = app.world().get::<Transform>(ball).copied();
         request(
             &mut app,
             EditorRequest::Select {
@@ -436,14 +442,11 @@ mod tests {
             },
         );
         s.frames(&mut app, 2)?;
-        let moved = app
-            .world()
-            .get::<Transform>(scene.ball)
-            .map(|t| t.translation);
+        let moved = app.world().get::<Transform>(ball).map(|t| t.translation);
         assert_eq!(moved, Some(Vec3::new(1.0, 5.0, 1.0)));
         request(&mut app, EditorRequest::Undo);
         s.frames(&mut app, 2)?;
-        assert_eq!(app.world().get::<Transform>(scene.ball).copied(), start);
+        assert_eq!(app.world().get::<Transform>(ball).copied(), start);
 
         // Play: the world steps; step(1) pauses and runs exactly one fixed step.
         request(&mut app, EditorRequest::Play);
@@ -488,13 +491,27 @@ mod tests {
             .resource::<scene::SceneEntities>()
             .map(|s| *s)
             .ok_or("no scene")?;
-        let ball = |app: &App| app.world().get::<Transform>(scene.ball).copied();
+        let ball = |app: &App| {
+            pragma_engine_editor::pragma_editor::core::resolve(app.world(), scene.ball)
+                .ok()
+                .and_then(|e| app.world().get::<Transform>(e))
+                .copied()
+        };
         let replay = |app: &App| {
             app.world()
                 .resource::<EditorResource>()
                 .and_then(|e| e.0.replay().map(|r| (r.len(), r.cursor())))
         };
         let start = ball(&app);
+        assert!(start.is_some());
+        request(
+            &mut app,
+            EditorRequest::Select {
+                entity: scene.ball,
+                mode: SelectMode::Replace,
+            },
+        );
+        s.frames(&mut app, 1)?;
         let before = steps(&app);
 
         // Play: the balls fall while the runner records every frame.
@@ -508,6 +525,12 @@ mod tests {
         s.frames(&mut app, 3)?;
         // The frames from the one after Play to the one Stop applied in (it stepped too).
         assert_eq!(ball(&app), start);
+        assert_eq!(
+            app.world()
+                .resource::<EditorResource>()
+                .and_then(|e| e.0.selection.primary()),
+            Some(scene.ball)
+        );
         let stopped = steps(&app);
         let played = stopped - before;
         let (len, cursor) = replay(&app).ok_or("no replay")?;

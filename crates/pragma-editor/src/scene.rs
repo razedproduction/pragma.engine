@@ -14,6 +14,7 @@ use pragma_engine::renderer::pragma_renderer::core::{
     LinearRgba, MaterialDesc, MaterialId, MeshId,
 };
 use pragma_engine::renderer::pragma_renderer::d3::{DirectionalLight, Light, Scene3dCommands};
+use pragma_engine_editor::pragma_editor::core::{SceneId, pragma_runtime::scene::assign_scene_ids};
 use pragma_engine_editor::pragma_editor::world_transform;
 
 use crate::shapes;
@@ -25,11 +26,11 @@ pub const NAME: &str = "pragma-editor.scene";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SceneEntities {
     /// A box on the ground in front of the camera.
-    pub crate_box: Entity,
+    pub crate_box: SceneId,
     /// A ball in the air.
-    pub ball: Entity,
+    pub ball: SceneId,
     /// The top box of the tower.
-    pub tower_top: Entity,
+    pub tower_top: SceneId,
 }
 
 /// The module that spawns the default scene at start.
@@ -225,10 +226,17 @@ fn spawn(world: &mut World, p: &Palette) -> Result<SceneEntities, RuntimeError> 
     ))?;
     set_parent(world, post, lamp)?;
     set_parent(world, head, lamp)?;
+    assign_scene_ids(world).map_err(RuntimeError::custom)?;
+    let id = |e| {
+        world
+            .get::<SceneId>(e)
+            .copied()
+            .ok_or_else(|| RuntimeError::custom("scene: missing id"))
+    };
     Ok(SceneEntities {
-        crate_box,
-        ball,
-        tower_top,
+        crate_box: id(crate_box)?,
+        ball: id(ball)?,
+        tower_top: id(tower_top)?,
     })
 }
 
