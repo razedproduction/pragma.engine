@@ -352,6 +352,26 @@ edited in the inspector, and every change can be undone; the log shows `tracing`
   skipped, no faults, one render warning, 15 fps mean in debug with every debug layer.
   The pixel readback was not timed in this run. Native Linux and hosted CI unverified.
 
+### E4 import step 0c review (2026-12-17)
+
+- Range `59b6771..3834a59` after PR #10. Decision #31 changes
+  `RenderHost::new` to take the world first. Mesh objects keep entity bits.
+  Selection, outline groups and demo targets cross the boundary through scene ids.
+  Stale hits are lost even when the same scene id has a new entity.
+- Integration prerequisite: local Cargo patches from editor `2da622c` and runtime
+  `1b720d1` archives. Platform stayed at `6a4c6b8`. The checked-in editor
+  `9a28c17` and runtime `077aec1` lack these APIs. Re-pin after both merges
+  and rerun without patches before merging this branch.
+- Windows: fmt, strict all-target all-feature Clippy, workspace tests and doctests,
+  rustdoc, Rust 1.89 all-target tests and doctests, workspace audit (warnings).
+  Tests cover stale picks, selection after Stop and recorded timeline playback.
+  Release sandbox ran 120 frames. Two isolated release editor demos passed every
+  assertion over 497 frames each, including crate pick and hierarchy selection.
+- Gaps: an interrupted debug demo kept the crate selected at the hierarchy shot.
+  Why this happened remains open. No pixel comparison of the outline, Linux or
+  hosted CI verification. Cargo deny still reports RUSTSEC-2026-0192 (ttf-parser).
+  Recording scope and fixed-step tolerance remain as documented in #30.
+
 ## Deferred
 
 Not needed for the editor and kept in the components' own order: runtime M2 (supervisor beyond
