@@ -13,6 +13,8 @@ keywords = ["gamedev", "engine", "editor", "pragma"]
 categories = ["game-development", "game-engines"]
 
 [workspace.dependencies]
+pragma_engine_assets = { path = "crates/pragma_engine_assets", version = "=0.0.1" }
+pragma_assets = { git = "https://github.com/razedproduction/pragma.component-assets", rev = "f8ae29fe28c5d9f4161ae7a72935757bad49d30e", version = "=0.1.0" }
 # Internal crates: exact versions (lockstep), as in the other pragma repositories (DECISIONS.md #9).
 pragma_engine_core = { path = "crates/pragma_engine_core", version = "=0.0.1" }
 pragma_engine_platform = { path = "crates/pragma_engine_platform", version = "=0.0.1" }

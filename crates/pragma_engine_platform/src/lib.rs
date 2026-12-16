@@ -140,6 +140,7 @@ pub struct PlatformRunner<'p, P: PlatformBackend> {
     platform: &'p mut P,
     window: WindowId,
     clock: Box<dyn Clock + 'p>,
+    input_hook: Option<InputHook<'p>>,
     limit: Option<u64>,
     hook: Option<Hook<'p, P>>,
     script: Option<Script<'p>>,
@@ -164,6 +165,7 @@ impl<'p, P: PlatformBackend> PlatformRunner<'p, P> {
             window,
             clock: Box::new(SystemClock::new()),
             limit: None,
+            input_hook: None,
             hook: None,
             script: None,
             filter: None,
@@ -191,6 +193,17 @@ impl<'p, P: PlatformBackend> PlatformRunner<'p, P> {
     #[must_use]
     pub fn with_script(mut self, script: impl FnMut(u64, &mut Vec<PlatformEvent>) + 'p) -> Self {
         self.script = Some(Box::new(script));
+        self
+    }
+
+    /// Adds external results, such as finished asset loads, to each frame's input before the
+    /// input filter, so a recording filter captures them.
+    #[must_use]
+    pub fn with_input(
+        mut self,
+        hook: impl FnMut(&mut FrameInput, u64) -> Result<(), RuntimeError> + 'p,
+    ) -> Self {
+        self.input_hook = Some(Box::new(hook));
         self
     }
 
@@ -290,6 +303,9 @@ impl<P: PlatformBackend> Runner for PlatformRunner<'_, P> {
                 }
                 input.events.send(event.clone())?;
             }
+            if let Some(hook) = &mut self.input_hook {
+                hook(&mut input, frames)?;
+            }
             if let Some(filter) = &mut self.filter {
                 filter(app, &mut input);
             }
@@ -326,3 +342,4 @@ impl<P: PlatformBackend> PlatformRunner<'_, P> {
         Ok(())
     }
 }
+type InputHook<'p> = Box<dyn FnMut(&mut FrameInput, u64) -> Result<(), RuntimeError> + 'p>;

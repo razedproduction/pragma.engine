@@ -32,6 +32,7 @@
 //! ```
 #![forbid(unsafe_code)]
 
+pub use pragma_engine_assets as assets;
 pub use pragma_engine_core::{
     self as core, DebugColor, DebugDraw, DebugGrid, DebugLayer, DebugLayers, EngineError,
     MainWindow, WindowRequests, WindowState, pragma_core, pragma_ecs, pragma_math, pragma_platform,

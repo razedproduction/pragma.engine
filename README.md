@@ -13,6 +13,18 @@ runtime, the components and the editor, shipped as two programs:
 It is the only repository that knows about all the components at once. Each component, the
 runtime and the editor stay libraries that never depend on this repository (DECISIONS #1).
 
+## Sandbox asset check
+
+Run `cargo run -p sandbox -- --project PATH/BoxTextured.gltf --frames 150` with
+Khronos BoxTextured, BoxTextured0.bin and CesiumLogoFlat.png together in a directory.
+Replace the PNG with another RGB8 or RGBA8 file while the window runs. The sandbox
+reports the frame, version and CPU command preparation time. Add `--demo target/m1-demo`
+to record frames. Capture uses a fixed simulation clock and a bounded writer that can
+slow the session, so measure elapsed time separately.
+
+This probe displays the first primitive with normals, UV0 and an external base color
+texture at a fixed pose. It does not import the full node hierarchy or persist handles.
+
 ## Status
 
 **E3: the editor shell.** `pragma-editor` runs the runtime with the platform, input, renderer,

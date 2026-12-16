@@ -312,6 +312,46 @@ edited in the inspector, and every change can be undone; the log shows `tracing`
   E4 roadmap items stay open: scenes are saved and loaded only through the editor library, the
   restore and the timeline are not in the media session, and `pragma-player` does not exist.
 
+### Assets M1 integration review (2026-12-16)
+
+- [15d3e54 through c0c145d](https://github.com/razedproduction/pragma.engine/compare/15d3e54...c0c145d)
+  adds the layer-1 project adapter, facade export, PlatformRunner input hook and sandbox
+  project option. Assets d860444 is pinned from the published M1 branch. No edits to
+  the runtime, renderer or editor pins. The app supplies its executor. Completed and
+  failed requests enter the next FrameInput, with a Ready event for the render system.
+- Windows debug check with Khronos BoxTextured and external BIN. Replaced CesiumLogoFlat.png
+  with PNGSuite basn6a08.png immediately after the first upload log. Measured from just
+  before the write using Unix milliseconds. Temporary logging at ScreenCapture::take
+  was removed after measurement. Capture 4 shows the logo, capture 7 the gradient.
+  Write 1797391733990, replacement command 1797391734173 (+183 ms), capture 7 readback
+  1797391734527 (+537 ms). Initial command preparation took 263.2 us on frame 3,
+  replacement 19.5 us on frame 6. 12 frames, 10 presented, none skipped, no faults
+  or warnings. The original RGB conversion took 38.5 ms on the frame and now runs
+  on the executor. A 150-frame interactive run after that change had zero skips,
+  zero faults and one warning. Longer demo logs showed RingGrew warnings.
+- A second experiment edited after readback 4. Replacement command arrived in 351 ms,
+  but demo PNG writer backpressure delayed readback 12 to 3463 ms. No general
+  one-second guarantee under capture load. Review whether to add a dedicated latency
+  gate without the writer. This probe uses only the first primitive, fixed pose, UV0
+  and an RGB8/RGBA8 base map. Should mesh conversion also move to the executor before
+  supporting larger projects? Recording, scene persistence and cascades stay out of scope.
+- Windows fmt, strict workspace Clippy, tests, docs, Rust 1.89 targets and doctests,
+  workspace audit and the bare 120-frame sandbox smoke passed. cargo-deny failed on
+  inherited RUSTSEC-2026-0192 (ttf-parser 0.25.1 via winit/sctk-adwaita). Baseline
+  lock contains the same version. No advisory suppression. Native Linux, hosted CI,
+  the full release capture matrix and editor demos were not verified.
+- Rebased onto `b1627db` (E4 editor play sessions and the debug-lines pins). The commit
+  links above name the pre-rebase commits; the rebased ones are `c6d02d9` and `85205aa`.
+  `with_input` stays next to the new `with_input_filter` (#30) and runs before it, so a
+  recording filter captures asset results and a replay replaces them. The pin moves to
+  assets `f8ae29f` (assets ADR 13): neutral `ColorType` and `BitDepth`, so the adapter drops
+  its `png` dependency, named material maps, and `Display` errors in the log.
+- Windows checks on the rebased branch: fmt, strict workspace Clippy, tests, docs and the
+  audit passed. Debug sandbox, BoxTextured from a project directory: the model on frame 3,
+  the replaced PNG's upload command on frame 11, 255 ms after the write; 400 frames, none
+  skipped, no faults, one render warning, 15 fps mean in debug with every debug layer.
+  The pixel readback was not timed in this run. Native Linux and hosted CI unverified.
+
 ## Deferred
 
 Not needed for the editor and kept in the components' own order: runtime M2 (supervisor beyond

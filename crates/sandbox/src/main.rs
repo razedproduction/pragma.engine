@@ -50,6 +50,7 @@ struct Args {
     frames: Option<u64>,
     pause_at: Option<u64>,
     no_vsync: bool,
+    project: Option<std::path::PathBuf>,
     demo: Option<std::path::PathBuf>,
     /// The debug layers shown at the start (`--layers`); every layer when `None`.
     layers: Option<DebugLayers>,
@@ -99,13 +100,16 @@ fn args() -> Result<Args, String> {
                 let list = args.next().ok_or("--layers needs a list of layers")?;
                 parsed.layers = Some(layers(&list)?);
             }
+            "--project" => {
+                parsed.project = Some(args.next().ok_or("--project needs a glTF file")?.into())
+            }
             "--demo" => {
                 let dir = args.next().ok_or("--demo needs a directory")?;
                 parsed.demo = Some(dir.into());
             }
             "--help" | "-h" => {
                 return Err(
-                    "usage: sandbox [--frames N] [--pause-at N] [--no-vsync] [--layers all|none|grid,colliders,contacts,axes,default] [--demo DIR]"
+                    "usage: sandbox [--frames N] [--pause-at N] [--no-vsync] [--layers all|none|grid,colliders,contacts,axes,default] [--demo DIR] [--project FILE]"
                         .to_owned(),
                 );
             }
@@ -141,7 +145,7 @@ fn run() -> Result<RunSummary, Box<dyn Error>> {
     let window = platform
         .create_window(&WindowConfig::new("pragma.engine: sandbox").with_inner_size(size))?;
     if let Some(out) = &args.demo {
-        return run_demo(&mut platform, window, out);
+        return run_demo(args.frames, &mut platform, window, out, args.project);
     }
 
     let render = RenderConfig::default().with_vsync(!args.no_vsync);
@@ -160,7 +164,11 @@ fn run() -> Result<RunSummary, Box<dyn Error>> {
         *draw.layers_mut() = layers;
     }
 
-    let mut runner = PlatformRunner::new(&mut platform, window);
+    let mut runner = with_project(
+        PlatformRunner::new(&mut platform, window),
+        &app,
+        args.project,
+    )?;
     if let Some(frames) = args.frames {
         runner = runner.with_frame_limit(frames);
     }
@@ -170,11 +178,45 @@ fn run() -> Result<RunSummary, Box<dyn Error>> {
     Ok(summary)
 }
 
+fn with_project<'a>(
+    mut runner: PlatformRunner<'a, Platform>,
+    app: &App,
+    file: Option<std::path::PathBuf>,
+) -> Result<PlatformRunner<'a, Platform>, Box<dyn Error>> {
+    if let Some(file) = file {
+        let name = file
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or("invalid project name")?;
+        let root = file
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(std::path::Path::new("."));
+        let mut project = pragma_engine::assets::Project::open(
+            app.executor().clone(),
+            root.into(),
+            &format!("/{name}"),
+        )?;
+        let mut peak = std::time::Duration::ZERO;
+        runner = runner.with_input(move |input, frame| {
+            let t = std::time::Instant::now();
+            project.frame(input, frame)?;
+            peak = peak.max(t.elapsed());
+            if frame.is_multiple_of(30) {
+                println!("frame={frame} peak_asset_poll={peak:?}")
+            }
+            Ok(())
+        });
+    }
+    Ok(runner)
+}
 /// The scripted session of `--demo`: the window, the panels and the pointer, captured to PNG.
 fn run_demo(
+    limit: Option<u64>,
     platform: &mut Platform,
     window: pragma_engine::pragma_platform::WindowId,
     out: &std::path::Path,
+    file: Option<std::path::PathBuf>,
 ) -> Result<RunSummary, Box<dyn Error>> {
     let scale = platform.window_info(window)?.scale_factor;
     let render = RenderConfig::default().with_vsync(false).with_capture(true);
@@ -188,14 +230,14 @@ fn run_demo(
         .module(capture)?
         .build()?;
     // The frames read back arrive a frame or two later: a few more frames at the end.
-    let frames = demo::script_frames().saturating_add(4);
+    let frames = limit.unwrap_or_else(|| demo::script_frames().saturating_add(4));
     println!(
         "sandbox demo: {frames} frames at {} per second into {}",
         demo::FPS,
         out.display()
     );
     let summary = app.run(
-        PlatformRunner::new(platform, window)
+        with_project(PlatformRunner::new(platform, window), &app, file)?
             .with_frame_limit(frames)
             .with_clock(demo::fixed_clock())
             .with_script(move |frame, events| script.frame(frame, events))
