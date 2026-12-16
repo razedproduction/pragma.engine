@@ -51,9 +51,10 @@ pragma_ui_renderer = { git = "https://github.com/razedproduction/pragma.componen
 # pragma.component-runtime 0.3.0: M1 and its editor slices E1 (transforms, the runner hook, single
 # steps) and E3 (reflection, the type registry), its main after PR #6.
 pragma_runtime = { git = "https://github.com/razedproduction/pragma.component-runtime", rev = "44ad2477f297fefd7f5041236881b7366784dd72", version = "=0.3.0", default-features = false, features = ["transform"] }
-# pragma.component-editor (0.0.1, E3): the editor model, panels and tools; the engine implements
+# pragma.component-editor (0.0.1, E3; the head of editor PR #3, ui fd6eca4, until it merges): the
+# editor model, panels and tools; the engine implements
 # its viewport contract (DECISIONS.md #24).
-pragma_editor = { git = "https://github.com/razedproduction/pragma.component-editor", rev = "b379a377dbf59c3763298f2a987900fca54d4b11", version = "=0.0.1" }
+pragma_editor = { git = "https://github.com/razedproduction/pragma.component-editor", rev = "54a695e86569bd57c9808f32ef61fa55e26ffad0", version = "=0.0.1" }
 # Physis (pragma.component-physics) master: the fork's rapier3d, stepped once per call (physics
 # needs nothing new for E1, docs/roadmap.md).
 rapier3d = { git = "https://github.com/razedproduction/pragma.component-physics", rev = "3ac070a6cbb5debabf13c7004315ca66a50bf69d", version = "=0.36.1" }
