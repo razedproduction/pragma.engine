@@ -492,7 +492,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1179,7 +1179,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1731,7 +1731,7 @@ dependencies = [
 [[package]]
 name = "pragma_assets"
 version = "0.1.0"
-source = "git+https://github.com/razedproduction/pragma.component-assets?rev=d860444b221d317213589edeb90a9e389b9f5785#d860444b221d317213589edeb90a9e389b9f5785"
+source = "git+https://github.com/razedproduction/pragma.component-assets?rev=f8ae29fe28c5d9f4161ae7a72935757bad49d30e#f8ae29fe28c5d9f4161ae7a72935757bad49d30e"
 dependencies = [
  "pragma_assets_core",
  "pragma_assets_formats",
@@ -1742,12 +1742,12 @@ dependencies = [
 [[package]]
 name = "pragma_assets_core"
 version = "0.1.0"
-source = "git+https://github.com/razedproduction/pragma.component-assets?rev=d860444b221d317213589edeb90a9e389b9f5785#d860444b221d317213589edeb90a9e389b9f5785"
+source = "git+https://github.com/razedproduction/pragma.component-assets?rev=f8ae29fe28c5d9f4161ae7a72935757bad49d30e#f8ae29fe28c5d9f4161ae7a72935757bad49d30e"
 
 [[package]]
 name = "pragma_assets_formats"
 version = "0.1.0"
-source = "git+https://github.com/razedproduction/pragma.component-assets?rev=d860444b221d317213589edeb90a9e389b9f5785#d860444b221d317213589edeb90a9e389b9f5785"
+source = "git+https://github.com/razedproduction/pragma.component-assets?rev=f8ae29fe28c5d9f4161ae7a72935757bad49d30e#f8ae29fe28c5d9f4161ae7a72935757bad49d30e"
 dependencies = [
  "gltf",
  "png",
@@ -1757,7 +1757,7 @@ dependencies = [
 [[package]]
 name = "pragma_assets_server"
 version = "0.1.0"
-source = "git+https://github.com/razedproduction/pragma.component-assets?rev=d860444b221d317213589edeb90a9e389b9f5785#d860444b221d317213589edeb90a9e389b9f5785"
+source = "git+https://github.com/razedproduction/pragma.component-assets?rev=f8ae29fe28c5d9f4161ae7a72935757bad49d30e#f8ae29fe28c5d9f4161ae7a72935757bad49d30e"
 dependencies = [
  "blake3",
  "pragma_assets_core",
@@ -1768,7 +1768,7 @@ dependencies = [
 [[package]]
 name = "pragma_assets_vfs"
 version = "0.1.0"
-source = "git+https://github.com/razedproduction/pragma.component-assets?rev=d860444b221d317213589edeb90a9e389b9f5785#d860444b221d317213589edeb90a9e389b9f5785"
+source = "git+https://github.com/razedproduction/pragma.component-assets?rev=f8ae29fe28c5d9f4161ae7a72935757bad49d30e#f8ae29fe28c5d9f4161ae7a72935757bad49d30e"
 dependencies = [
  "pragma_assets_core",
  "pragma_core",
@@ -1873,7 +1873,6 @@ dependencies = [
 name = "pragma_engine_assets"
 version = "0.0.1"
 dependencies = [
- "png",
  "pragma_assets",
  "pragma_engine_core",
 ]
@@ -2513,7 +2512,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3367,7 +3366,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

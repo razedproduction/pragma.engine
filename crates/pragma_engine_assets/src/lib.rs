@@ -22,13 +22,13 @@ impl Project {
     /// Queue the scene on the shared executor.
     pub fn open(e: Executor, root: PathBuf, name: &str) -> Result<Self, RuntimeError> {
         let mut v = Vfs::default();
-        v.mount(0, DirectorySource(root));
+        v.mount(0, DirectorySource::new(root));
         let mut server = AssetServer::new(e, v, ServerConfig::default());
         server.register(Gltf);
         server.register(BaseColor);
         let scene = server
             .load(name)
-            .map_err(|e| RuntimeError::custom(format_args!("{e:?}")))?;
+            .map_err(|e| RuntimeError::custom(format_args!("{e}")))?;
         Ok(Self {
             server,
             scene,
@@ -42,7 +42,7 @@ impl Project {
             input.events.send(event.clone())?;
             self.server.apply(&event);
             if let Some(error) = event.error() {
-                eprintln!("frame {frame}: {error:?}");
+                eprintln!("frame {frame}: {error}");
                 continue;
             }
             let Some(scene) = self.server.get(&self.scene) else {
@@ -54,7 +54,7 @@ impl Project {
                 self.image = Some(
                     self.server
                         .load(path.name())
-                        .map_err(|e| RuntimeError::custom(format_args!("{e:?}")))?,
+                        .map_err(|e| RuntimeError::custom(format_args!("{e}")))?,
                 );
             } else if let Some(h) = &self.image
                 && base_color(&scene) == Some(event.path())
@@ -74,14 +74,17 @@ impl Project {
 struct BaseColor;
 impl Loader for BaseColor {
     type Output = Image;
-    fn accepts(&self, ext: &str, header: &[u8]) -> bool {
-        Png.accepts(ext, header)
+    fn extensions(&self) -> &[&str] {
+        Png.extensions()
+    }
+    fn sniff(&self, header: &[u8]) -> bool {
+        Png.sniff(header)
     }
     fn decode(&self, b: &[u8], cx: &LoadCx<'_>) -> Result<Image, Stage> {
         let mut image = Png.decode(b, cx)?;
         match (image.depth, image.color) {
-            (png::BitDepth::Eight, png::ColorType::Rgba) => (),
-            (png::BitDepth::Eight, png::ColorType::Rgb) => {
+            (BitDepth::Eight, ColorType::Rgba) => (),
+            (BitDepth::Eight, ColorType::Rgb) => {
                 let n = image
                     .bytes
                     .as_chunks::<3>()
@@ -89,7 +92,11 @@ impl Loader for BaseColor {
                     .len()
                     .checked_mul(4)
                     .ok_or(Stage::Validate)?;
-                if n > cx.1.bytes.saturating_sub(image.bytes.len()) {
+                if n > cx
+                    .config()
+                    .max_decoded_bytes
+                    .saturating_sub(image.bytes.len())
+                {
                     return Err(Stage::Validate);
                 }
                 let mut rgba = Vec::with_capacity(n);
@@ -98,7 +105,7 @@ impl Loader for BaseColor {
                     rgba.push(255)
                 }
                 image.bytes = rgba;
-                image.color = png::ColorType::Rgba;
+                image.color = ColorType::Rgba;
             }
             _ => return Err(Stage::Validate),
         }
@@ -108,5 +115,5 @@ impl Loader for BaseColor {
 
 fn base_color(scene: &GltfScene) -> Option<&Path> {
     let index = scene.meshes.first()?.first()?.material?;
-    scene.materials.get(index)?.textures.first()?.as_ref()
+    scene.materials.get(index)?.textures.base_color.as_ref()
 }
