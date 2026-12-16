@@ -53,7 +53,7 @@ pragma_ui_renderer = { git = "https://github.com/razedproduction/pragma.componen
 # pragma.component-runtime 0.4.0: M1 and its editor slices E1 (transforms, the runner hook, single
 # steps), E3 (reflection, the type registry) and M4 (scenes, the revision the editor pins), its
 # main after PR #7.
-pragma_runtime = { git = "https://github.com/razedproduction/pragma.component-runtime", rev = "077aec1986ed70d6571d72c4e938af97f5f1f15c", version = "=0.4.0", default-features = false, features = ["transform"] }
+pragma_runtime = { git = "https://github.com/razedproduction/pragma.component-runtime", rev = "077aec1986ed70d6571d72c4e938af97f5f1f15c", version = "=0.4.0", default-features = false, features = ["transform", "scene"] }
 # pragma.component-editor (0.0.1, E4; the head of editor PR #5 on its main after PR #4, ui
 # 52ec0f6, runtime 077aec1): the editor model, panels and tools; the engine implements
 # its viewport contract (DECISIONS.md #24).

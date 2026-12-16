@@ -223,8 +223,9 @@ edited in the inspector, and every change can be undone; the log shows `tracing`
 - [ ] runtime, from M4: scenes in the text encoding, save and load (no prefabs or migrations
       yet); snapshots for the play mode (state restored on stop)
 - [ ] editor: add and remove components and entities, duplicate, reparent by drag and drop
-- [ ] `Mesh3d` in the inspector: asset handles that round-trip through the reflection's values
-      (renderer ids have none yet, DECISIONS #26)
+- [x] Inspector values for derived `Mesh3d` round-trip as `pragma.ModelPart` and
+      `pragma.Primitive`. Rebuild renderer ids after Open (DECISIONS #32, local integration
+      with component patches pending the permanent pins).
 - [ ] assets M1: a VFS over a directory, glTF meshes and PNG images, async loads with ids,
       hot reload notifications (runtime AS1)
 - [ ] runtime, from M4: `FrameInput` recording and replay; the editor's timeline to scrub

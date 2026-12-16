@@ -6,12 +6,18 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 
 ### Changed
 
+- The sandbox now renders the selected glTF hierarchy with optional base color maps.
+  The shared `pragma_engine::models::Models` replaces the single-part
+  `pragma_engine_assets::Project` and `Ready` adapter.
 - The editor viewport and demo use persistent scene ids. Pass the scene world as the
   first argument to `RenderHost::new`. Delayed picks of deleted entities are discarded.
 
 ### Added
 
-- Optional sandbox glTF project with asynchronous base color loading and PNG replacement through frame input. Assets pinned at the M1 review head `f8ae29f`; asset results enter the input before the editor's input filter.
+- Editor projects, File → Import, file drops and startup import for static glTF and GLB.
+  The Create menu offers four editable shapes. Saved scenes rebuild meshes from reflected
+  primitive settings and model references. Model and PNG changes refresh the renderer.
+- Optional sandbox glTF project with asynchronous loading and PNG replacement through frame input. Assets pinned at the M1 review head `f8ae29f`.
 
 - The repository: README, DECISIONS #1–#12, the editor-first roadmap across the pragma
   repositories (stages E0–E4).

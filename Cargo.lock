@@ -1867,6 +1867,7 @@ dependencies = [
  "pragma_engine_ui",
  "pragma_platform",
  "pragma_rhi",
+ "tracing",
 ]
 
 [[package]]
@@ -1874,7 +1875,7 @@ name = "pragma_engine_assets"
 version = "0.0.1"
 dependencies = [
  "pragma_assets",
- "pragma_engine_core",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
