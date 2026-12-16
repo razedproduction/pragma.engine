@@ -217,6 +217,15 @@ impl Module for SandboxModule {
         cx.add_system_with(Phase::Update, "gizmos", gizmos, |order| {
             order.after("controls")
         })?;
+        // The frame-time samples of a `--frames` run (no-op without `FrameSamples`).
+        cx.add_exclusive_step(
+            Phase::First,
+            "frame_samples",
+            |world: &mut World, _: &pragma_engine::pragma_runtime::prelude::ThreadPool| {
+                crate::stats::sample(world);
+                Ok(())
+            },
+        )?;
         Ok(())
     }
 

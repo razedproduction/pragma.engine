@@ -4,6 +4,7 @@
 //! cargo run -p sandbox --release
 //! cargo run -p sandbox -- --frames 300      # quit after 300 frames (the CI smoke run)
 //! cargo run -p sandbox -- --pause-at 120    # pause the simulation at frame 120
+//! cargo run -p sandbox --release -- --frames 1200 --no-vsync --layers none   # frame times, no debug layers
 //! cargo run -p sandbox --release -- --demo target/e2   # the scripted session, captured to PNG
 //! ```
 //!
@@ -33,6 +34,7 @@ mod demo;
 mod panels;
 mod scene;
 mod shapes;
+mod stats;
 
 use std::error::Error;
 use std::process::ExitCode;
@@ -49,6 +51,35 @@ struct Args {
     pause_at: Option<u64>,
     no_vsync: bool,
     demo: Option<std::path::PathBuf>,
+    /// The debug layers shown at the start (`--layers`); every layer when `None`.
+    layers: Option<DebugLayers>,
+}
+
+/// The names `--layers` takes, as the panels and the number keys name the layers.
+const LAYER_NAMES: [(&str, DebugLayer); 5] = [
+    ("grid", DebugLayer::GRID),
+    ("colliders", DebugLayer::PHYSICS_COLLIDERS),
+    ("contacts", DebugLayer::PHYSICS_CONTACTS),
+    ("axes", DebugLayer::GIZMOS),
+    ("default", DebugLayer::DEFAULT),
+];
+
+/// `all`, `none` or a comma-separated list of [`LAYER_NAMES`].
+fn layers(list: &str) -> Result<DebugLayers, String> {
+    match list {
+        "all" => return Ok(DebugLayers::ALL),
+        "none" => return Ok(DebugLayers::NONE),
+        _ => {}
+    }
+    let mut layers = DebugLayers::NONE;
+    for name in list.split(',').filter(|n| !n.is_empty()) {
+        let (_, layer) = LAYER_NAMES
+            .iter()
+            .find(|(known, _)| *known == name)
+            .ok_or_else(|| format!("--layers: unknown layer `{name}` (all, none, grid, colliders, contacts, axes, default)"))?;
+        layers.set(*layer, true);
+    }
+    Ok(layers)
 }
 
 fn args() -> Result<Args, String> {
@@ -64,13 +95,17 @@ fn args() -> Result<Args, String> {
             "--frames" => parsed.frames = Some(number("--frames", args.next())?),
             "--pause-at" => parsed.pause_at = Some(number("--pause-at", args.next())?),
             "--no-vsync" => parsed.no_vsync = true,
+            "--layers" => {
+                let list = args.next().ok_or("--layers needs a list of layers")?;
+                parsed.layers = Some(layers(&list)?);
+            }
             "--demo" => {
                 let dir = args.next().ok_or("--demo needs a directory")?;
                 parsed.demo = Some(dir.into());
             }
             "--help" | "-h" => {
                 return Err(
-                    "usage: sandbox [--frames N] [--pause-at N] [--no-vsync] [--demo DIR]"
+                    "usage: sandbox [--frames N] [--pause-at N] [--no-vsync] [--layers all|none|grid,colliders,contacts,axes,default] [--demo DIR]"
                         .to_owned(),
                 );
             }
@@ -117,6 +152,13 @@ fn run() -> Result<RunSummary, Box<dyn Error>> {
         render,
         args.pause_at,
     )?;
+    app.world_mut()
+        .insert_resource(stats::FrameSamples::new(args.frames));
+    if let Some(layers) = args.layers
+        && let Some(draw) = app.world_mut().resource_mut::<DebugDraw>()
+    {
+        *draw.layers_mut() = layers;
+    }
 
     let mut runner = PlatformRunner::new(&mut platform, window);
     if let Some(frames) = args.frames {
@@ -124,6 +166,7 @@ fn run() -> Result<RunSummary, Box<dyn Error>> {
     }
     let summary = app.run(runner)?;
     report(&app);
+    stats::report(app.world());
     Ok(summary)
 }
 
