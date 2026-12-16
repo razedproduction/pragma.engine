@@ -340,6 +340,17 @@ edited in the inspector, and every change can be undone; the log shows `tracing`
   inherited RUSTSEC-2026-0192 (ttf-parser 0.25.1 via winit/sctk-adwaita). Baseline
   lock contains the same version. No advisory suppression. Native Linux, hosted CI,
   the full release capture matrix and editor demos were not verified.
+- Rebased onto `b1627db` (E4 editor play sessions and the debug-lines pins). The commit
+  links above name the pre-rebase commits; the rebased ones are `c6d02d9` and `85205aa`.
+  `with_input` stays next to the new `with_input_filter` (#30) and runs before it, so a
+  recording filter captures asset results and a replay replaces them. The pin moves to
+  assets `f8ae29f` (assets ADR 13): neutral `ColorType` and `BitDepth`, so the adapter drops
+  its `png` dependency, named material maps, and `Display` errors in the log.
+- Windows checks on the rebased branch: fmt, strict workspace Clippy, tests, docs and the
+  audit passed. Debug sandbox, BoxTextured from a project directory: the model on frame 3,
+  the replaced PNG's upload command on frame 11, 255 ms after the write; 400 frames, none
+  skipped, no faults, one render warning, 15 fps mean in debug with every debug layer.
+  The pixel readback was not timed in this run. Native Linux and hosted CI unverified.
 
 ## Deferred
 

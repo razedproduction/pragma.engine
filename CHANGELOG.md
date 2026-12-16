@@ -6,7 +6,7 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 
 ### Added
 
-- Optional sandbox glTF project with asynchronous base color loading and PNG replacement through frame input.
+- Optional sandbox glTF project with asynchronous base color loading and PNG replacement through frame input. Assets pinned at the M1 review head `f8ae29f`; asset results enter the input before the editor's input filter.
 
 - The repository: README, DECISIONS #1–#12, the editor-first roadmap across the pragma
   repositories (stages E0–E4).
