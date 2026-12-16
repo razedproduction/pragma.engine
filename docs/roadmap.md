@@ -373,6 +373,42 @@ edited in the inspector, and every change can be undone; the log shows `tracing`
   hosted CI verification. Cargo deny still reports RUSTSEC-2026-0192 (ttf-parser).
   Recording scope and fixed-step tolerance remain as documented in #30.
 
+### E4 import step 3 review (2026-12-17)
+
+- Range `e83731c..52e5d50` on top of step 0c. Decision #32 replaces the
+  sandbox-only Project and Ready API with assets::copy_model, models::hierarchy
+  and models::Models. The editor adds --project and --import. ModelPart and
+  Primitive are scene data. Mesh3d stays transient. Project mode moves the
+  sandbox tower back five units to clear the model origin, including on Reset.
+- Integration used external Cargo patches for runtime `1b720d1`, editor
+  `50d9828` (includes step 2) and platform `bde02f6`. All 54 pragma_* package
+  names resolved once. Re-pin after the component merges and rerun unpatched.
+  Checked-in runtime `077aec1`, editor `9a28c17` and platform `6a4c6b8` lack
+  required APIs. The permanent lock diff only updates workspace dependency edges.
+- Windows passed fmt, strict all-target all-feature Clippy, workspace tests,
+  warning-denied rustdoc, Rust 1.89 all targets and doctests, and the workspace
+  audit (warnings, zero unsafe sites). Cargo deny failed on inherited
+  RUSTSEC-2026-0192 (ttf-parser via winit). No suppression. Linux and hosted CI
+  remain unverified.
+- ScriptedPlatform exercised file drop, nested PNG staging, rollback, a translated
+  parent with two parts, Save and Open with a fresh server, cube template undo
+  and redo, model and image disappearance and recovery, name conflicts and New
+  during import. The test drives the Create template through Instantiate.
+- Two isolated release editor demos passed all checks over 497 frames each.
+  One debug capture selected the ball but missed all three Step clicks after
+  Pause (95 steps before and after). Both release runs reached 98. Why did the
+  debug clicks fail? RingGrew warnings occurred during capture. Inspector labels
+  overlapped some fields in the debug shot. Check panel layout upstream.
+- Native runs included Box.glb, the ten-node chest (120 editor frames) and
+  Khronos BoxTextured (360 editor frames). Replacing the project PNG issued
+  replace_texture and editing the material delivered glTF generation 2.
+  No pixel comparison. Bare release sandbox ran 120 frames. A debug sandbox
+  chest run reported one render warning. After moving the tower the 17-frame
+  preview showed the whole chest with zero warnings. No latency guarantee.
+- Reload preserves authored hierarchy. Import again for structural changes.
+  Should the editor expose a document generation so unrelated edits can safely
+  coexist with an in-flight import? Mesh conversion still runs on the runner.
+
 ## Deferred
 
 Not needed for the editor and kept in the components' own order: runtime M2 (supervisor beyond
