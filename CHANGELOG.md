@@ -84,6 +84,10 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 
 ### Changed
 
+- The renderer moves to its `main` after PR #6 (`0c6a5d8`, cheaper and bounded debug lines), the UI
+  to the head of ui PR #7 (`52ec0f6`), the editor to the head of editor PR #5 (`9a28c17`, its E4
+  main) and the runtime to 0.4.0 (`077aec1`, the revision the editor pins); no engine code changes
+  (DECISIONS #29).
 - The renderer's `Extract` keeps its list of cameras between frames instead of allocating it
   every frame.
 
