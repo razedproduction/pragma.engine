@@ -10,6 +10,7 @@
 unsafe_allowed = []
 
 [crates]
+pragma_engine_assets = 1
 pragma_engine_core     = 0      # errors, DebugDraw, the main window's shared types, re-exports
 pragma_engine_platform = 1      # the platform runner on the main thread, window state (E1)
 pragma_engine_input    = 1      # input state as resources (E1)
@@ -20,7 +21,6 @@ pragma_engine          = 2      # the assembly: the app with its modules, the fa
 pragma_engine_editor   = 2      # the editor's viewport contract over the renderer, its frame in the UI (E3)
 sandbox                = 3      # binary: the visual debugging scene (E1)
 pragma-editor          = 3      # binary: the editor (E3)
-# pragma_engine_assets   = 1    # requests, completions through FrameInput, hot reload (E4)
 # pragma_engine_audio    = 1    # listeners and emitters (after E4)
 # pragma-player          = 3    # binary: the game without the editor (E4)
 
@@ -32,6 +32,7 @@ pragma-editor          = 3      # binary: the editor (E3)
 
 # Deliberately accepted exceptions to the "no C/C++" rule.
 [purity.accepted]
+blake3 = "pure feature, assets ADR 12"
 generator = "via pragma_core -> pragma_sync -> loom, only under cfg(loom) (pragma.core DECISIONS #7, #12); never reaches users' binaries"
 wayland-backend = "via pragma_platform -> winit's Wayland backend: `cc` is a build dependency, run only under its `log` feature, which is off; libwayland is loaded at run time (platform DECISIONS #10, #11)"
 android-activity = "via pragma_platform -> winit, a dependency for Android targets only: not built on the supported targets (platform DECISIONS #11)"
