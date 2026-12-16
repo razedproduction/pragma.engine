@@ -1,9 +1,14 @@
 //! The components a game puts on entities.
 
 use pragma_engine_core::pragma_math::Vec3;
+use pragma_engine_core::pragma_runtime::reflect::Reflect;
 
 /// How a body moves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Reflect)]
+#[reflect(
+    crate = "pragma_engine_core::pragma_runtime::reflect",
+    name = "pragma.BodyKind"
+)]
 #[non_exhaustive]
 pub enum BodyKind {
     /// Moved by forces, gravity and contacts; its pose is written back into the `Transform`.
@@ -23,13 +28,19 @@ pub enum BodyKind {
 /// let crate_body = RigidBody::dynamic().with_damping(0.1, 0.1);
 /// assert_eq!(crate_body.kind, BodyKind::Dynamic);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Reflect)]
+#[reflect(
+    crate = "pragma_engine_core::pragma_runtime::reflect",
+    name = "pragma.RigidBody"
+)]
 pub struct RigidBody {
     /// How it moves.
     pub kind: BodyKind,
     /// Linear velocity damping (per second).
+    #[reflect(min = 0.0, max = 100.0, step = 0.01)]
     pub linear_damping: f32,
     /// Angular velocity damping (per second).
+    #[reflect(min = 0.0, max = 100.0, step = 0.01)]
     pub angular_damping: f32,
     /// Continuous collision detection, for fast small bodies.
     pub ccd: bool,
@@ -76,7 +87,11 @@ impl RigidBody {
 
 /// The shape of a [`Collider`], in the body's local space (the `Transform`'s scale is not
 /// applied).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Reflect)]
+#[reflect(
+    crate = "pragma_engine_core::pragma_runtime::reflect",
+    name = "pragma.ColliderShape"
+)]
 #[non_exhaustive]
 pub enum ColliderShape {
     /// A box.
@@ -108,15 +123,22 @@ pub enum ColliderShape {
 /// assert_eq!(floor.friction, 0.8);
 /// assert!(matches!(Collider::ball(0.5).shape, ColliderShape::Ball { .. }));
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Reflect)]
+#[reflect(
+    crate = "pragma_engine_core::pragma_runtime::reflect",
+    name = "pragma.Collider"
+)]
 pub struct Collider {
     /// The shape.
     pub shape: ColliderShape,
     /// The friction coefficient.
+    #[reflect(min = 0.0, max = 10.0, step = 0.01)]
     pub friction: f32,
     /// The restitution (bounciness), 0 to 1.
+    #[reflect(min = 0.0, max = 1.0, step = 0.01)]
     pub restitution: f32,
     /// The density in kg/m³ (the body's mass follows from it).
+    #[reflect(min = 0.001, max = 1000.0, step = 0.01, unit = "kg/m³")]
     pub density: f32,
 }
 

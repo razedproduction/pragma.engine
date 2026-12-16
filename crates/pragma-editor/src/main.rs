@@ -1,0 +1,456 @@
+//! `pragma-editor`: the pragma editor (stage E3, DECISIONS.md #24–#27).
+//!
+//! ```text
+//! cargo run -p pragma-editor --release
+//! cargo run -p pragma-editor -- --frames 300       # quit after 300 frames (the CI smoke run)
+//! cargo run -p pragma-editor --release -- --demo target/e3   # the scripted session, captured
+//! ```
+//!
+//! The app is the engine's modules (platform, input, physics, renderer, UI), pragma.component-
+//! editor's `EditorModule` and the engine's side of the editor (`pragma_engine_editor`: the
+//! viewport contract over the renderer, the editor's frame inside the UI frame), with a default
+//! scene of named primitives under physics. The window is the editor's docked UI: the menu bar
+//! and the toolbar, the hierarchy, the scene view (a render texture of the renderer), the
+//! inspector over the runtime's type registry, the log of `tracing` events and the frame stats.
+//!
+//! | In the scene view | |
+//! |---|---|
+//! | left click | select (Shift adds, Ctrl toggles); on a gizmo handle: drag it |
+//! | right button + mouse | orbit; with W A S D Q E: fly |
+//! | middle button, wheel | pan, dolly |
+//! | W / E | translate / rotate gizmo |
+//! | F | focus on the selection |
+//! | Ctrl+Z, Ctrl+Y | undo, redo |
+//! | Esc | cancel a drag, clear the selection |
+//!
+//! The simulation starts paused (editing); the toolbar plays, pauses and steps it. Errors end
+//! the editor with a message and a non-zero status, never a panic (DECISIONS.md #8).
+#![forbid(unsafe_code)]
+
+mod capture;
+mod demo;
+mod scene;
+mod shapes;
+
+use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use pragma_engine::pragma_math::Vec3;
+use pragma_engine::pragma_platform::{
+    LogicalSize, PlatformBackend, PlatformConfig, WindowConfig, WindowId,
+};
+use pragma_engine::prelude::*;
+use pragma_engine::renderer::RenderConfig;
+use pragma_engine_editor::EditorUiModule;
+use pragma_engine_editor::pragma_editor::core::{EditorCamera, LogBuffer, LogFilter};
+use pragma_engine_editor::pragma_editor::{Editor, EditorModule};
+use pragma_platform::Platform;
+use tracing_subscriber::Layer;
+use tracing_subscriber::filter::{LevelFilter, filter_fn};
+use tracing_subscriber::layer::SubscriberExt;
+
+/// The command line.
+#[derive(Debug, Default)]
+struct Args {
+    frames: Option<u64>,
+    no_vsync: bool,
+    demo: Option<PathBuf>,
+}
+
+fn args() -> Result<Args, String> {
+    let mut parsed = Args::default();
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--frames" => {
+                let n = args.next().and_then(|v| v.parse().ok());
+                parsed.frames = Some(n.ok_or("--frames needs a number of frames")?);
+            }
+            "--no-vsync" => parsed.no_vsync = true,
+            "--demo" => {
+                let dir = args.next().ok_or("--demo needs a directory")?;
+                parsed.demo = Some(dir.into());
+            }
+            "--help" | "-h" => {
+                return Err(
+                    "usage: pragma-editor [--frames N] [--no-vsync] [--demo DIR]".to_owned(),
+                );
+            }
+            other => return Err(format!("unknown argument `{other}` (try --help)")),
+        }
+    }
+    Ok(parsed)
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(summary) => {
+            println!(
+                "pragma-editor: {} frames, {} faults, closed cleanly",
+                summary.frames, summary.faults
+            );
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("pragma-editor: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// The editor with the default scene's camera and bounds.
+fn editor() -> Editor {
+    let mut editor = Editor::new();
+    editor.bounds = scene::bounds;
+    editor.camera = EditorCamera::new(Vec3::new(0.0, 1.0, 0.0), 30.0, -24.0, 12.5);
+    editor
+}
+
+/// The `tracing` subscriber: the editor's log panel (debug and above, without the GPU stack's
+/// chatter) and stderr (info and above).
+fn install_log(log: &LogBuffer) -> Result<(), Box<dyn Error>> {
+    let quiet = |target: &str| {
+        ["wgpu", "naga", "winit", "calloop", "sctk"]
+            .iter()
+            .any(|p| target.starts_with(p))
+    };
+    let panel = log
+        .layer()
+        .with_filter(LevelFilter::DEBUG)
+        .with_filter(filter_fn(move |m| {
+            !quiet(m.target()) || *m.level() <= tracing::Level::WARN
+        }));
+    let stderr = tracing_subscriber::fmt::layer()
+        .with_writer(std::io::stderr)
+        .with_ansi(false)
+        .with_filter(LevelFilter::INFO)
+        .with_filter(filter_fn(move |m| {
+            !quiet(m.target()) || *m.level() <= tracing::Level::WARN
+        }));
+    let subscriber = tracing_subscriber::registry().with(panel).with(stderr);
+    tracing::subscriber::set_global_default(subscriber)?;
+    Ok(())
+}
+
+fn run() -> Result<RunSummary, Box<dyn Error>> {
+    let args = args()?;
+    let editor = editor();
+    install_log(&editor.log)?;
+    let mut platform = Platform::new(&PlatformConfig::default().with_app_id("pragma-editor"))?;
+    let size = LogicalSize {
+        width: 1280.0,
+        height: 800.0,
+    };
+    let window = platform
+        .create_window(&WindowConfig::new("pragma.engine: editor").with_inner_size(size))?;
+    if let Some(out) = &args.demo {
+        return run_demo(&mut platform, window, editor, out);
+    }
+    let render = RenderConfig::default().with_vsync(!args.no_vsync);
+    let mut app = app(
+        AppConfig::default(),
+        &platform,
+        window,
+        render,
+        editor,
+        None,
+    )?;
+    let mut runner = PlatformRunner::new(&mut platform, window);
+    if let Some(frames) = args.frames {
+        runner = runner.with_frame_limit(frames);
+    }
+    let summary = app.run(runner)?;
+    report(&app);
+    Ok(summary)
+}
+
+/// The editor's app: the engine's modules, the editor, the default scene; with `targets`, the
+/// demo's panel that records where the script aims.
+fn app(
+    config: AppConfig,
+    platform: &impl PlatformBackend,
+    window: WindowId,
+    render: RenderConfig,
+    editor: Editor,
+    demo: Option<(demo::Targets, capture::CaptureModule)>,
+) -> Result<App, EngineError> {
+    let builder = App::builder(config)?;
+    let mut builder = pragma_engine::modules(builder, platform, window, render)?
+        .module(EditorModule::new(editor))?
+        .module(EditorUiModule::new())?
+        .module(scene::SceneModule)?;
+    if let Some((targets, capture)) = demo {
+        builder = builder.module(DemoPanel(Some(targets)))?.module(capture)?;
+    }
+    Ok(builder.build()?)
+}
+
+/// The demo's UI panel, drawn after the editor's (it reads the editor's last nodes).
+#[derive(Debug)]
+struct DemoPanel(Option<demo::Targets>);
+
+impl Module for DemoPanel {
+    fn name(&self) -> &'static str {
+        "pragma-editor.demo"
+    }
+
+    fn dependencies(&self) -> &[Dependency] {
+        const DEPENDENCIES: &[Dependency] = &[
+            Dependency::required(pragma_engine_editor::NAME),
+            Dependency::required(scene::NAME),
+        ];
+        DEPENDENCIES
+    }
+
+    fn build(&mut self, _cx: &mut BuildCx<'_>) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+
+    fn start(&mut self, cx: &mut StartCx<'_>) -> Result<(), RuntimeError> {
+        let Some(targets) = self.0.take() else {
+            return Ok(());
+        };
+        cx.world()
+            .resource_mut::<UiPanels>()
+            .ok_or_else(|| RuntimeError::custom("demo: the UI module is not built"))?
+            .add("editor.demo", targets.panel());
+        Ok(())
+    }
+}
+
+/// The scripted session of `--demo`.
+fn run_demo(
+    platform: &mut Platform,
+    window: WindowId,
+    editor: Editor,
+    out: &Path,
+) -> Result<RunSummary, Box<dyn Error>> {
+    let scale = platform.window_info(window)?.scale_factor;
+    let log = editor.log.clone();
+    let render = RenderConfig::default().with_vsync(false).with_capture(true);
+    let targets = demo::Targets::default();
+    let mut script = demo::Script::new(window, targets.clone(), scale);
+    let resizes = script.resizes();
+    let (capture, writer) = capture::capture_module(out, script.shots())?;
+    let mut app = app(
+        AppConfig::default(),
+        &*platform,
+        window,
+        render,
+        editor,
+        Some((targets.clone(), capture)),
+    )?;
+    // The frames read back arrive a frame or two later: a few more frames at the end.
+    let frames = demo::script_frames().saturating_add(4);
+    tracing::info!(
+        target: "pragma-editor.demo",
+        "{frames} frames at {} per second into {}",
+        capture::FPS,
+        out.display()
+    );
+    let summary = app.run(
+        PlatformRunner::new(platform, window)
+            .with_frame_limit(frames)
+            .with_clock(capture::fixed_clock())
+            .with_script(move |frame, events| script.frame(frame, events))
+            .with_hook(move |platform, _| demo::apply_resize(platform, window, &resizes)),
+    )?;
+    report(&app);
+    let scene = app.world().resource::<scene::SceneEntities>().map(|s| *s);
+    drop(app);
+    let written = writer
+        .join()
+        .map_err(|_| "the demo writer panicked")?
+        .map_err(|e| format!("the demo writer: {e}"))?;
+    println!("pragma-editor demo: {written} frames written");
+    let lines: Vec<String> = log
+        .snapshot(&LogFilter::all())
+        .iter()
+        .map(|r| format!("{:>5} {} {}", r.level.name(), r.target, r.message))
+        .collect();
+    std::fs::write(out.join("log.txt"), lines.join("\n"))?;
+    let shots = targets.shots();
+    let failures = scene.map_or_else(
+        || vec!["the scene was not spawned".to_owned()],
+        |scene| demo::check(&shots, scene),
+    );
+    for (name, facts) in &shots {
+        println!("pragma-editor demo: {name}: {facts:?}");
+    }
+    if written == 0 {
+        return Err("no frame was captured".into());
+    }
+    if !failures.is_empty() {
+        return Err(format!(
+            "the session failed its checks:\n  {}",
+            failures.join("\n  ")
+        )
+        .into());
+    }
+    println!("pragma-editor demo: every check of the session passed");
+    Ok(summary)
+}
+
+/// What the frames did, from the runtime's and the modules' reports.
+fn report(app: &App) {
+    if let Some(stats) = app.world().resource::<RenderStats>() {
+        let counters = stats.last.as_ref().map(|r| r.counters);
+        println!(
+            "pragma-editor: {} frames presented, {} skipped, {} render warnings; last frame {:?}",
+            stats.presented, stats.skipped, stats.warnings, counters
+        );
+    }
+    for fault in app.lifecycle_faults() {
+        eprintln!("pragma-editor: fault {fault:?}");
+    }
+    if let Some(report) = app.report() {
+        for fault in &report.faults {
+            eprintln!("pragma-editor: fault {fault:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::arithmetic_side_effects)]
+mod tests {
+    use std::time::Duration;
+
+    use pragma_engine::pragma_platform::ScriptedPlatform;
+    use pragma_engine::pragma_runtime::prelude::{Name, Transform};
+    use pragma_engine::pragma_runtime::reflect::TypeRegistry;
+    use pragma_engine::renderer::RenderBackend;
+    use pragma_engine_editor::pragma_editor::EditorResource;
+    use pragma_engine_editor::pragma_editor::core::{
+        EditorRequest, SelectMode, TRANSFORM, vec3_value,
+    };
+
+    use super::*;
+
+    /// Frames of the platform runner (it carries the editor's control events into the next
+    /// frame), one fixed step of time each.
+    struct Session {
+        platform: ScriptedPlatform,
+        window: WindowId,
+        clock: Duration,
+    }
+
+    impl Session {
+        fn frames(&mut self, app: &mut App, n: u64) -> Result<(), RuntimeError> {
+            let start = self.clock;
+            let mut frame = 0_u32;
+            PlatformRunner::new(&mut self.platform, self.window)
+                .with_frame_limit(n)
+                .with_clock(move || {
+                    frame = frame.saturating_add(1);
+                    start + Duration::from_secs(1) * frame / 60
+                })
+                .run(app)?;
+            self.clock += Duration::from_secs(1) * u32::try_from(n).unwrap_or(0) / 60;
+            Ok(())
+        }
+    }
+
+    fn request(app: &mut App, r: EditorRequest) {
+        if let Some(e) = app.world_mut().resource_mut::<EditorResource>() {
+            e.0.request(r);
+        }
+    }
+
+    fn steps(app: &App) -> u64 {
+        app.world()
+            .resource::<PhysicsStats>()
+            .map_or(0, |s| s.steps)
+    }
+
+    #[test]
+    fn the_editor_edits_undoes_and_plays_the_default_scene() -> Result<(), Box<dyn Error>> {
+        let mut platform = ScriptedPlatform::new();
+        let window = platform.create_window(&WindowConfig::new("pragma-editor"))?;
+        let render = RenderConfig::new(RenderBackend::Null {
+            width: 640,
+            height: 400,
+        });
+        let config = AppConfig::default().with_workers(2);
+        let mut app = app(config, &platform, window, render, editor(), None)?;
+        app.start()?;
+        let mut s = Session {
+            platform,
+            window,
+            clock: Duration::ZERO,
+        };
+        s.frames(&mut app, 3)?;
+
+        // Every component of the scene is in the registry under its stable name.
+        let registry = TypeRegistry::from_world(app.world());
+        for name in [
+            "pragma.Name",
+            "pragma.Transform",
+            "pragma.RigidBody",
+            "pragma.Collider",
+        ] {
+            assert!(registry.get(name).is_some(), "{name} is not registered");
+        }
+        let scene = app
+            .world()
+            .resource::<scene::SceneEntities>()
+            .map(|s| *s)
+            .ok_or("no scene")?;
+        assert_eq!(
+            app.world().get::<Name>(scene.crate_box).map(Name::as_str),
+            Some("Crate")
+        );
+
+        // Editing starts paused: nothing steps.
+        let before = steps(&app);
+        s.frames(&mut app, 5)?;
+        assert_eq!(steps(&app), before);
+
+        // Select, edit a field, undo: the transform is back exactly.
+        let start = app.world().get::<Transform>(scene.ball).copied();
+        request(
+            &mut app,
+            EditorRequest::Select {
+                entity: scene.ball,
+                mode: SelectMode::Replace,
+            },
+        );
+        request(
+            &mut app,
+            EditorRequest::SetField {
+                entity: scene.ball,
+                component: TRANSFORM.into(),
+                path: "translation".into(),
+                value: vec3_value(Vec3::new(1.0, 5.0, 1.0)),
+            },
+        );
+        s.frames(&mut app, 2)?;
+        let moved = app
+            .world()
+            .get::<Transform>(scene.ball)
+            .map(|t| t.translation);
+        assert_eq!(moved, Some(Vec3::new(1.0, 5.0, 1.0)));
+        request(&mut app, EditorRequest::Undo);
+        s.frames(&mut app, 2)?;
+        assert_eq!(app.world().get::<Transform>(scene.ball).copied(), start);
+
+        // Play: the world steps; step(1) pauses and runs exactly one fixed step.
+        request(&mut app, EditorRequest::Play);
+        s.frames(&mut app, 10)?;
+        assert!(steps(&app) > before + 3, "{}", steps(&app));
+        request(&mut app, EditorRequest::Step(1));
+        s.frames(&mut app, 3)?;
+        let paused = steps(&app);
+        s.frames(&mut app, 5)?;
+        assert_eq!(steps(&app), paused);
+
+        let selected = app
+            .world()
+            .resource::<EditorResource>()
+            .map(|e| (e.0.selection.primary(), e.0.errors()));
+        assert_eq!(selected, Some((Some(scene.ball), 0)));
+        assert_eq!(app.report().map(|r| r.totals.faults), Some(0));
+        app.stop()?;
+        Ok(())
+    }
+}

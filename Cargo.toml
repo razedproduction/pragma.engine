@@ -20,6 +20,7 @@ pragma_engine_input = { path = "crates/pragma_engine_input", version = "=0.0.1" 
 pragma_engine_renderer = { path = "crates/pragma_engine_renderer", version = "=0.0.1" }
 pragma_engine_physics = { path = "crates/pragma_engine_physics", version = "=0.0.1" }
 pragma_engine_ui = { path = "crates/pragma_engine_ui", version = "=0.0.1" }
+pragma_engine_editor = { path = "crates/pragma_engine_editor", version = "=0.0.1" }
 pragma_engine = { path = "crates/pragma_engine", version = "=0.0.1" }
 
 # The published foundation of the ecosystem. The runtime, the components and the editor join the
@@ -38,16 +39,22 @@ pragma_input = { git = "https://github.com/razedproduction/pragma.component-inpu
 pragma_input_platform = { git = "https://github.com/razedproduction/pragma.component-input", rev = "79c558117a86241b066dacacfff700adb4170a53", version = "=0.1.0" }
 # pragma.component-math 0.3.0, the revision the renderer pins.
 pragma_math = { git = "https://github.com/razedproduction/pragma.component-math", rev = "e0c633d022cf67d50edce38ee363773b3187c8c0", version = "=0.3.0" }
-# pragma.component-renderer main (0.0.1) after slice R2 (PR #4): the scene (`3d`) and the UI path
-# (`2d`).
-pragma_renderer = { git = "https://github.com/razedproduction/pragma.component-renderer", rev = "179e09163b269edabd9cdaa1b9d5cc21a4512c23", version = "=0.0.1", default-features = false, features = ["3d", "2d"] }
-# pragma.component-ui (0.0.1, editor slices U2–U4): the immediate facade with the widgets and the
-# bundled font, and the renderer bridge `pragma_ui_renderer` (U4b): its main after ui PR #4.
-pragma_ui = { git = "https://github.com/razedproduction/pragma.component-ui", rev = "a93b965e65cd51e1a5eb047ceffb7164a154e457", version = "=0.0.1" }
-pragma_ui_renderer = { git = "https://github.com/razedproduction/pragma.component-ui", rev = "a93b965e65cd51e1a5eb047ceffb7164a154e457", version = "=0.0.1" }
-# pragma.component-runtime 0.2.0: M1 and its editor slice E1 (transforms, the runner hook, single
-# steps), its main after PR #5.
-pragma_runtime = { git = "https://github.com/razedproduction/pragma.component-runtime", rev = "a19f57a765333dd7c86aaf60fdbdef1444de2e03", version = "=0.2.0", default-features = false, features = ["transform"] }
+# pragma.component-renderer main (0.0.1) after slice R3 (PR #5): the scene (`3d`) with render
+# textures, picks and outlines, and the UI path (`2d`).
+pragma_renderer = { git = "https://github.com/razedproduction/pragma.component-renderer", rev = "5497e5efbab9e6c64d8eea972bd752c35ff39eb9", version = "=0.0.1", default-features = false, features = ["3d", "2d"] }
+# pragma.component-ui (0.0.1, editor slices U2–U5): the immediate facade with the widgets, the tool
+# widgets of U5 (tree, list, menus, property grid, docking, viewport nodes) and the
+# bundled font, and the renderer bridge `pragma_ui_renderer`: its main after ui PR #6 (the renderer
+# of R3).
+pragma_ui = { git = "https://github.com/razedproduction/pragma.component-ui", rev = "fd6eca474a9144418b053c814563dc6a87a2c080", version = "=0.0.1" }
+pragma_ui_renderer = { git = "https://github.com/razedproduction/pragma.component-ui", rev = "fd6eca474a9144418b053c814563dc6a87a2c080", version = "=0.0.1" }
+# pragma.component-runtime 0.3.0: M1 and its editor slices E1 (transforms, the runner hook, single
+# steps) and E3 (reflection, the type registry), its main after PR #6.
+pragma_runtime = { git = "https://github.com/razedproduction/pragma.component-runtime", rev = "44ad2477f297fefd7f5041236881b7366784dd72", version = "=0.3.0", default-features = false, features = ["transform"] }
+# pragma.component-editor (0.0.1, E3; its main after editor PR #3, ui fd6eca4): the
+# editor model, panels and tools; the engine implements
+# its viewport contract (DECISIONS.md #24).
+pragma_editor = { git = "https://github.com/razedproduction/pragma.component-editor", rev = "7c89c9b37ef38e8217294a1fffd7e0d9450dc734", version = "=0.0.1" }
 # Physis (pragma.component-physics) master: the fork's rapier3d, stepped once per call (physics
 # needs nothing new for E1, docs/roadmap.md).
 rapier3d = { git = "https://github.com/razedproduction/pragma.component-physics", rev = "3ac070a6cbb5debabf13c7004315ca66a50bf69d", version = "=0.36.1" }
@@ -56,6 +63,9 @@ rapier3d = { git = "https://github.com/razedproduction/pragma.component-physics"
 thiserror = "2.0.21"
 # The sandbox's screenshots and video frames (`--demo`): a pure-Rust PNG encoder.
 png = "0.18.1"
+# The editor's log: `tracing` events into the editor's log buffer (pragma-editor).
+tracing = { version = "0.1.45", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["std", "registry", "fmt"] }
 
 [workspace.lints.rust]
 missing_docs = "warn"

@@ -47,6 +47,7 @@ use pragma_engine_core::DebugDraw;
 use pragma_engine_core::pragma_runtime::prelude::{
     BuildCx, Dependency, Module, Phase, RuntimeError, ThreadPool, World,
 };
+use pragma_engine_core::pragma_runtime::reflect::TypeRegistry;
 
 pub use components::{BodyKind, Collider, ColliderShape, RigidBody};
 pub use rapier3d;
@@ -87,6 +88,13 @@ impl Module for PhysicsModule {
         }
         world.insert_resource(PhysicsWorld::new(self.settings));
         world.insert_resource(PhysicsStats::default());
+        // The editor's inspector and scenes reach the components by their stable names.
+        TypeRegistry::update(world, |r| {
+            r.register::<BodyKind>()?;
+            r.register::<ColliderShape>()?;
+            r.register_component::<RigidBody>()?;
+            r.register_component::<Collider>()
+        })?;
         let mut scratch = sim::Scratch::default();
         cx.add_exclusive_step(
             Phase::FixedUpdate,

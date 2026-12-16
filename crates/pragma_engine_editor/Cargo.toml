@@ -1,0 +1,23 @@
+[package]
+name = "pragma_engine_editor"
+description = "The editor in the pragma engine: the editor's viewport contract over the renderer (render textures, picking, outlines) and the editor's frame inside the UI frame"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+# The engine is an application, not a library on crates.io (DECISIONS.md #9).
+publish = false
+
+[dependencies]
+pragma_engine_core = { workspace = true }
+pragma_engine_renderer = { workspace = true }
+pragma_engine_ui = { workspace = true }
+pragma_editor = { workspace = true }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,14 +1,15 @@
 //! The pragma engine: the runtime, the components and the editor assembled into one application.
 //!
-//! **Status: E2, the first UI.** This crate is the assembly the binaries build on: the runtime
-//! with the integration modules of stages E1 and E2 (`docs/roadmap.md` in the repository):
+//! **Status: E3, the editor shell.** This crate is the assembly the binaries build on: the runtime
+//! with the integration modules of stages E1 and E2 (`docs/roadmap.md` in the repository); the
+//! editor's side of E3 is `pragma_engine_editor`, beside this crate:
 //!
 //! | Stage | Joins | Binary |
 //! |---|---|---|
 //! | E0 | the platform and `pragma_rhi`: a window cleared every frame | example `clear` |
 //! | E1 | the runtime, `pragma_engine_platform`, `_input`, `_renderer`, `_physics`, `DebugDraw` | `sandbox` |
 //! | E2 | `pragma_engine_ui`: immediate debug panels | `sandbox` |
-//! | E3 | the editor library and the viewport contract | `pragma-editor` |
+//! | E3 | the editor library; `pragma_engine_editor`, the viewport contract (beside this crate) | `pragma-editor` |
 //! | E4 | `pragma_engine_assets`, scenes, replay | `pragma-player` |
 //!
 //! [`modules`] adds the engine's modules for a platform window to an app; a binary adds its own

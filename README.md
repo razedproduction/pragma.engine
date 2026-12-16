@@ -15,12 +15,18 @@ runtime and the editor stay libraries that never depend on this repository (DECI
 
 ## Status
 
-**E2: the first UI.** The runtime with the platform, input, renderer, physics and UI
-integration modules and `DebugDraw`, and the `sandbox` binary: falling boxes with their
-colliders and contacts, a grid, a free camera, and immediate debug panels over the scene — frame
-and phase times, counters, debug layer toggles, play / pause / step / time scale — with resize
-and DPI changes handled (`cargo run -p sandbox --release`; `-- --demo DIR` records the scripted
-session as PNG frames, as CI does for its `engine-e2-media` artifact). The first goal is a **minimal working editor** to debug the components visually. The way there is in the [roadmap](docs/roadmap.md): thin **editor slices** of each
+**E3: the editor shell.** `pragma-editor` runs the runtime with the platform, input, renderer,
+physics and UI integration modules, pragma.component-editor's editor and the engine's side of its
+viewport contract (`pragma_engine_editor`): a docked UI with the hierarchy, the scene view (a
+render texture of the renderer), the inspector over the runtime's type registry, the log of
+`tracing` events and the frame stats; selection in the viewport (the renderer's asynchronous
+pick, an outline) or in the hierarchy, translate and rotate gizmos, field edits, undo / redo of
+every change, play / pause / step of the physics scene, dock tabs moved between docks
+(`cargo run -p pragma-editor --release`; `-- --demo DIR` records and checks a scripted session, as
+CI does for its `engine-e3-media` artifact). The `sandbox` (E1, E2) stays the tool for debugging
+the runtime, the renderer and physics without the editor.
+
+The first goal is a **minimal working editor** to debug the components visually. The way there is in the [roadmap](docs/roadmap.md): thin **editor slices** of each
 component, taken from their own milestones ahead of order, assembled and checked here.
 
 ## The pragma ecosystem

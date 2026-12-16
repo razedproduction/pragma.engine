@@ -56,8 +56,31 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
     `--demo DIR`: a scripted session on a real window captured to PNG; CI's `engine-e2-media`
     artifact with screenshots, an MP4 and a GIF on Win32 (WARP), X11 and Wayland (lavapipe).
 
+- E3, the editor shell (DECISIONS #24–#27):
+  - `pragma_engine_editor` (layer 2): `RenderHost`, the editor's `ViewportHost` over the renderer
+    (a render texture and a camera with object ids per viewport, overlay lines as debug lines,
+    the selection as outlines, picks through `RenderPicks`), `ViewportHosts`, and
+    `EditorUiModule`, the editor's frame inside the UI frame (input, viewport, panels, control
+    events).
+  - `pragma_engine_renderer`: `RenderPicks` (`PickTicket`, `PickState`, `PICK_TIMEOUT`), the
+    renderer's asynchronous picks for the world; `SelectionOutline` in every renderer; every mesh
+    instance's object is its entity (`Entity::to_bits`).
+  - `pragma_engine_ui`: `UiExternals` (renderer textures behind the UI's external textures, such
+    as the editor's scene view) and `UiFrameInput` (the UI frame's events for panels that route
+    input themselves).
+  - `pragma_engine_physics`: `RigidBody`, `BodyKind`, `Collider`, `ColliderShape` derive the
+    runtime's `Reflect` (stable names `pragma.*`, ranges) and are registered by the module.
+  - The `pragma-editor` binary: the engine's modules, the editor, a default scene of named
+    primitives under physics with a small hierarchy, the log of `tracing` events in the editor
+    and on stderr; `--frames N` (the CI smoke run) and `--demo DIR`, a scripted, self-checking
+    session on a real window; CI's `engine-e3-media` artifact with screenshots, an MP4 and a GIF
+    of it and of the sandbox on Win32 (WARP), X11 and Wayland (lavapipe).
+
 ### Changed
 
+- The runtime moves to 0.3.0 (reflection, runtime PR #6, `44ad247`), the renderer to its `main`
+  after slice R3 (`5497e5e`), the UI to its U5 merge; pragma.component-editor joins the tree,
+  allowed in `deny.toml` (DECISIONS #24).
 - pragma_renderer moves to its `main` after slice R2 (`179e091`) with the `2d` feature; the
   camera extract is shared by the window and its capture mirror.
 - `deny.toml` allows pragma.component-ui and the OFL-1.1 license of its bundled font.

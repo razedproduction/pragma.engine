@@ -1,9 +1,13 @@
 //! The components and resources games use.
 
+use std::collections::BTreeMap;
+use std::num::NonZeroU64;
 use std::sync::{Mutex, PoisonError};
 
 use pragma_engine_core::pragma_math::Rect;
-use pragma_renderer::core::{FrameReport, MaterialId, MeshId, SceneCommands, SurfaceId};
+use pragma_renderer::core::{
+    FrameReport, MaterialId, MeshId, PickRequest, RenderTarget, SceneCommands, SurfaceId,
+};
 use pragma_renderer::d3::{Background, Exposure, Projection};
 
 /// A mesh drawn at the entity's `GlobalTransform` with a material: the entity becomes a mesh
@@ -262,5 +266,174 @@ impl ScreenCapture {
             self.ready.remove(0);
         }
         self.ready.push(frame);
+    }
+}
+
+/// A pick asked through [`RenderPicks::request`]: the engine's own ticket, valid before the
+/// renderer has seen the request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct PickTicket(pub u64);
+
+/// The state of a pick ([`RenderPicks::poll`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PickState {
+    /// Not answered yet: the renderer answers a frame or two after the request.
+    Pending,
+    /// The object id under the pixel (`MeshInstance::object`, for an entity its
+    /// `Entity::to_bits`), or `None` for the background. Returned once.
+    Ready(Option<NonZeroU64>),
+    /// Never answered (the target was not rendered for [`PICK_TIMEOUT`] frames), or an unknown
+    /// ticket.
+    Lost,
+}
+
+/// Frames a pick may wait for its answer before it is [`PickState::Lost`].
+pub const PICK_TIMEOUT: u64 = 30;
+
+/// Asynchronous picking (DECISIONS.md #25): a world resource. A request made up to
+/// `PostUpdate` goes to the renderer with the frame being built; the answer, read from the
+/// target's object-id image without stalling the pipeline, lands here a frame or two later.
+/// Only cameras with object ids (`Camera::object_ids`) answer with objects.
+///
+/// ```
+/// use pragma_engine_renderer::{PickState, RenderPicks};
+/// use pragma_engine_renderer::pragma_renderer::core::{IdSpace, RenderTarget};
+///
+/// let mut picks = RenderPicks::default();
+/// let target = RenderTarget::Texture(IdSpace::new().reserve());
+/// let ticket = picks.request(target, 10, 20);
+/// assert_eq!(picks.poll(ticket), PickState::Pending);
+/// assert_eq!(picks.pending(), 1);
+/// ```
+#[derive(Debug, Default)]
+pub struct RenderPicks {
+    next: u64,
+    /// Asked this frame, not yet given to the renderer.
+    queued: Vec<QueuedPick>,
+    /// Given to the renderer: its request id → the ticket.
+    issued: BTreeMap<PickRequest, PickTicket>,
+    /// Every unanswered ticket and the frame it was asked in.
+    waiting: BTreeMap<PickTicket, u64>,
+    ready: BTreeMap<PickTicket, Option<NonZeroU64>>,
+    frame: u64,
+    /// Picks answered since the start.
+    pub answered: u64,
+    /// Picks lost since the start.
+    pub lost: u64,
+}
+
+/// A pick on its way to the renderer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct QueuedPick {
+    pub(crate) ticket: PickTicket,
+    pub(crate) target: RenderTarget,
+    pub(crate) x: u32,
+    pub(crate) y: u32,
+}
+
+impl RenderPicks {
+    /// Asks which object is at pixel `(x, y)` (origin top-left) of `target`.
+    pub fn request(&mut self, target: RenderTarget, x: u32, y: u32) -> PickTicket {
+        self.next = self.next.wrapping_add(1);
+        let ticket = PickTicket(self.next);
+        if self.queued.try_reserve(1).is_ok() {
+            self.queued.push(QueuedPick {
+                ticket,
+                target,
+                x,
+                y,
+            });
+            self.waiting.insert(ticket, self.frame);
+        }
+        ticket
+    }
+
+    /// The state of `ticket`; a ready answer is returned once, then the ticket is forgotten.
+    pub fn poll(&mut self, ticket: PickTicket) -> PickState {
+        if let Some(object) = self.ready.remove(&ticket) {
+            return PickState::Ready(object);
+        }
+        if self.waiting.contains_key(&ticket) {
+            PickState::Pending
+        } else {
+            PickState::Lost
+        }
+    }
+
+    /// Picks not answered yet.
+    #[must_use]
+    pub fn pending(&self) -> usize {
+        self.waiting.len()
+    }
+
+    /// The requests for the renderer this frame.
+    pub(crate) fn take_queued(&mut self) -> Vec<QueuedPick> {
+        std::mem::take(&mut self.queued)
+    }
+
+    /// The renderer's ids of the picks given to it.
+    pub(crate) fn issued(&mut self, issued: impl IntoIterator<Item = (PickTicket, PickRequest)>) {
+        for (ticket, request) in issued {
+            self.issued.insert(request, ticket);
+        }
+    }
+
+    /// The answers of a frame report; then the picks waiting too long are lost.
+    pub(crate) fn answer(
+        &mut self,
+        results: impl IntoIterator<Item = (PickRequest, Option<NonZeroU64>)>,
+        frame: u64,
+    ) {
+        self.frame = frame;
+        for (request, object) in results {
+            let Some(ticket) = self.issued.remove(&request) else {
+                continue;
+            };
+            if self.waiting.remove(&ticket).is_some() {
+                self.ready.insert(ticket, object);
+                self.answered = self.answered.saturating_add(1);
+            }
+        }
+        let oldest = frame.saturating_sub(PICK_TIMEOUT);
+        let before = self.waiting.len();
+        self.waiting.retain(|_, asked| *asked >= oldest);
+        let lost = before.saturating_sub(self.waiting.len());
+        self.lost = self
+            .lost
+            .saturating_add(u64::try_from(lost).unwrap_or(u64::MAX));
+        let waiting = &self.waiting;
+        self.issued.retain(|_, ticket| waiting.contains_key(ticket));
+        // Answers nobody polls are kept for a while only.
+        while self.ready.len() > 64 {
+            if self.ready.pop_first().is_none() {
+                break;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pragma_renderer::core::IdSpace;
+
+    #[test]
+    fn picks_are_answered_once_and_lost_after_the_timeout() {
+        let mut picks = RenderPicks::default();
+        let target = RenderTarget::Texture(IdSpace::new().reserve());
+        let a = picks.request(target, 1, 2);
+        let b = picks.request(target, 3, 4);
+        let queued = picks.take_queued();
+        assert_eq!(queued.len(), 2);
+        picks.issued([(a, PickRequest(10)), (b, PickRequest(11))]);
+        let object = NonZeroU64::new(42);
+        picks.answer([(PickRequest(10), object), (PickRequest(99), object)], 2);
+        assert_eq!(picks.poll(a), PickState::Ready(NonZeroU64::new(42)));
+        assert_eq!(picks.poll(a), PickState::Lost);
+        assert_eq!(picks.poll(b), PickState::Pending);
+        picks.answer([], 2 + PICK_TIMEOUT + 1);
+        assert_eq!(picks.poll(b), PickState::Lost);
+        assert_eq!((picks.answered, picks.lost, picks.pending()), (1, 1, 0));
     }
 }
