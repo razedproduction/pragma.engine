@@ -131,6 +131,10 @@ type Hook<'p, P> = Box<dyn FnMut(&mut P, u64) + 'p>;
 /// events that enter the frame after the platform's own (scripted demos on a real window).
 type Script<'p> = Box<dyn FnMut(u64, &mut Vec<PlatformEvent>) + 'p>;
 
+/// A filter of the frame's input: called with the app and the filled `FrameInput` right before
+/// `App::frame` (the editor's recording and replay).
+type InputFilter<'p> = Box<dyn FnMut(&mut App, &mut FrameInput) + 'p>;
+
 /// The runner of the main thread (runtime DECISIONS #36). See the [crate docs](crate).
 pub struct PlatformRunner<'p, P: PlatformBackend> {
     platform: &'p mut P,
@@ -139,6 +143,7 @@ pub struct PlatformRunner<'p, P: PlatformBackend> {
     limit: Option<u64>,
     hook: Option<Hook<'p, P>>,
     script: Option<Script<'p>>,
+    filter: Option<InputFilter<'p>>,
 }
 
 impl<P: PlatformBackend> fmt::Debug for PlatformRunner<'_, P> {
@@ -161,6 +166,7 @@ impl<'p, P: PlatformBackend> PlatformRunner<'p, P> {
             limit: None,
             hook: None,
             script: None,
+            filter: None,
         }
     }
 
@@ -185,6 +191,37 @@ impl<'p, P: PlatformBackend> PlatformRunner<'p, P> {
     #[must_use]
     pub fn with_script(mut self, script: impl FnMut(u64, &mut Vec<PlatformEvent>) + 'p) -> Self {
         self.script = Some(Box::new(script));
+        self
+    }
+
+    /// Calls `filter` with the app and the frame's input once the runner filled it (the clock's
+    /// reading, the control events, the platform's and the script's events), right before
+    /// `App::frame`. The filter may record the input or change it: the editor records the frames
+    /// of a play session and serves the frames of its replay here
+    /// (`pragma_engine_editor::runner_input`).
+    ///
+    /// ```
+    /// use pragma_engine_platform::PlatformRunner;
+    /// use pragma_engine_core::pragma_platform::{PlatformBackend, ScriptedPlatform, WindowConfig};
+    /// use pragma_engine_core::pragma_runtime::prelude::*;
+    ///
+    /// let mut platform = ScriptedPlatform::new();
+    /// let window = platform.create_window(&WindowConfig::new("filtered"))?;
+    /// let mut app = App::builder(AppConfig::default().with_workers(1))?.build()?;
+    /// let mut seen = 0_u32;
+    /// let runner = PlatformRunner::new(&mut platform, window)
+    ///     .with_frame_limit(3)
+    ///     .with_input_filter(|_app, input| {
+    ///         seen += 1;
+    ///         input.control.push(ControlEvent::SetPaused(true));
+    ///     });
+    /// app.run(runner)?;
+    /// assert_eq!(seen, 3);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn with_input_filter(mut self, filter: impl FnMut(&mut App, &mut FrameInput) + 'p) -> Self {
+        self.filter = Some(Box::new(filter));
         self
     }
 
@@ -252,6 +289,9 @@ impl<P: PlatformBackend> Runner for PlatformRunner<'_, P> {
                     }
                 }
                 input.events.send(event.clone())?;
+            }
+            if let Some(filter) = &mut self.filter {
+                filter(app, &mut input);
             }
             app.frame(&mut input)?;
             frames = frames.saturating_add(1);

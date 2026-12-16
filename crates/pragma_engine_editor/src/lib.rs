@@ -15,7 +15,15 @@
 //!   `render_viewport` → the panels (`Editor::ui`), maps `Editor::VIEWPORT_TEXTURE` to the
 //!   viewport's render texture for the UI's bridges, and sends the editor's play / pause / step
 //!   as the runtime's control events of the next frame. The editor's requests apply in
-//!   `PostUpdate` (`EditorModule`, the editor library's sync point).
+//!   `PostUpdate` (`EditorModule`, the editor library's sync point);
+//! - [`runner_input`], the runner's side of a play session (editor DECISIONS #17, #18): the
+//!   runner calls it with each frame's filled `FrameInput` before `App::frame`
+//!   (`PlatformRunner::with_input_filter`). It adds the editor's control events to the frame
+//!   (a stop's pause reaches the frame right after the restore). While a session runs it
+//!   records the frame
+//!   (`Editor::record_input`); while the timeline replays it gives the app the recorded frame's
+//!   time step and control events instead (`Editor::next_replay_input`), with the live platform
+//!   events kept, so the editor's UI and the window stay live ([`RunnerInput`]).
 //!
 //! ```
 //! use pragma_editor::{Editor, EditorModule, EditorResource};
@@ -48,6 +56,7 @@
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use pragma_editor::Editor;
 use pragma_editor::EditorResource;
@@ -59,7 +68,7 @@ use pragma_editor::core::{
 };
 use pragma_engine_core::WindowRequests;
 use pragma_engine_core::pragma_runtime::prelude::{
-    BuildCx, Dependency, Module, RuntimeError, StartCx, StopCx,
+    BuildCx, Dependency, FrameInput, Module, RuntimeError, StartCx, StopCx,
 };
 use pragma_engine_renderer::pragma_renderer::core::{
     LinearRgba, ObjectId, RenderTarget, RenderTextureDesc, SceneCommands, TextureId,
@@ -381,6 +390,7 @@ impl Module for EditorUiModule {
     fn build(&mut self, cx: &mut BuildCx<'_>) -> Result<(), RuntimeError> {
         let world = cx.world();
         world.insert_resource(ViewportHosts::default());
+        world.insert_resource(RunnerInput::default());
         if !world.contains_resource::<WindowRequests>() {
             world.insert_resource(WindowRequests::default());
         }
@@ -402,6 +412,7 @@ impl Module for EditorUiModule {
         if let Some(panels) = world.resource_mut::<UiPanels>() {
             panels.remove("editor");
         }
+        world.remove_resource::<RunnerInput>();
         let hosts = world.remove_resource::<ViewportHosts>();
         if let (Some(mut hosts), Some(assets)) = (hosts, world.resource_mut::<RenderAssets>()) {
             hosts.release(assets.commands());
@@ -508,4 +519,125 @@ fn editor_frame(im: &mut pragma_engine_ui::pragma_ui::prelude::Im<'_>, world: &m
         }
     }
     b.put_back(world);
+}
+
+/// What [`runner_input`] keeps between frames: a world resource of [`EditorUiModule`].
+///
+/// A replayed frame keeps the live frame's platform events (the editor's UI, the window, a
+/// close request) and gets the recording's control events after the live ones. Its time step is
+/// the recorded one (the difference of the recorded `now` of this frame and of the frame
+/// replayed before it, in the same pass from the start), added to the `now` last given to the
+/// app, so the clock stays monotonic and the simulation takes the recorded number of fixed
+/// steps. The first frame of a pass has no recorded predecessor: it takes the live frame's step.
+///
+/// ```
+/// let input = pragma_engine_editor::RunnerInput::default();
+/// assert_eq!(input.replayed(), 0);
+/// ```
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct RunnerInput {
+    /// The `now` last given to the app.
+    given: Duration,
+    /// The replay's resets and cursor after the last replayed frame, and its recorded `now`.
+    last: Option<(u64, usize, Duration)>,
+    /// Frames replayed since the start.
+    replayed: u64,
+}
+
+impl RunnerInput {
+    /// The frames the app was given from a replay since the start.
+    #[must_use]
+    pub fn replayed(&self) -> u64 {
+        self.replayed
+    }
+
+    fn frame(&mut self, editor: &mut Editor, input: &mut FrameInput) {
+        // The control events the editor's requests made in the last frame's `PostUpdate` (play,
+        // pause, the pause of a stop): this frame's, not the next one's through the UI.
+        input.control.extend(editor.take_control_events());
+        // An empty input allocates nothing; only a recorded frame with control events does.
+        let mut replayed = FrameInput::new();
+        if editor.next_replay_input(&mut replayed) {
+            let at = editor.replay().map(|r| (r.resets(), r.cursor()));
+            let recorded = replayed.now;
+            let step = match (self.last, at) {
+                (Some((resets, cursor, before)), Some((r, c)))
+                    if resets == r && cursor.checked_add(1) == Some(c) =>
+                {
+                    recorded.saturating_sub(before)
+                }
+                _ => input.now.saturating_sub(self.given),
+            };
+            self.last = at.map(|(r, c)| (r, c, recorded));
+            input.now = self.given.saturating_add(step);
+            input.control.append(&mut replayed.control);
+            self.replayed = self.replayed.saturating_add(1);
+        } else {
+            editor.record_input(input);
+        }
+        self.given = self.given.max(input.now);
+    }
+}
+
+/// The editor's part of the runner's frame (see [`RunnerInput`]): call it with the frame's
+/// filled input right before `App::frame`, as `PlatformRunner::with_input_filter` does. Without
+/// the editor or [`EditorUiModule`] in the world it leaves the input alone.
+///
+/// ```
+/// use pragma_editor::{Editor, EditorModule, EditorResource};
+/// use pragma_editor::core::EditorRequest;
+/// use pragma_engine_core::pragma_runtime::prelude::*;
+/// use pragma_engine_editor::{EditorUiModule, RunnerInput, runner_input};
+/// use pragma_engine_renderer::{RenderBackend, RenderConfig, RenderModule};
+/// use pragma_engine_ui::UiModule;
+///
+/// let render = RenderConfig::new(RenderBackend::Null { width: 320, height: 200 });
+/// let mut app = App::builder(AppConfig::default().with_workers(1))?
+///     .module(TransformModule::default())?
+///     .module(RenderModule::new(render))?
+///     .module(UiModule::new())?
+///     .module(EditorModule::new(Editor::new()))?
+///     .module(EditorUiModule::new())?
+///     .build()?;
+/// app.start()?;
+/// let mut frame = |app: &mut App, n: u64| -> Result<(), RuntimeError> {
+///     let mut input = FrameInput::at(std::time::Duration::from_millis(n * 16));
+///     runner_input(app.world_mut(), &mut input);
+///     app.frame(&mut input)
+/// };
+/// let request = |app: &mut App, r: EditorRequest| {
+///     if let Some(e) = app.world_mut().resource_mut::<EditorResource>() {
+///         e.0.request(r);
+///     }
+/// };
+/// // Play and stop: the frames from the one after Play to the one Stop applies in are recorded.
+/// request(&mut app, EditorRequest::Play);
+/// for n in 1..=5 {
+///     frame(&mut app, n)?;
+/// }
+/// request(&mut app, EditorRequest::Stop);
+/// frame(&mut app, 6)?;
+/// let len = app.world().resource::<EditorResource>().and_then(|e| e.0.replay().map(|r| r.len()));
+/// assert_eq!(len, Some(5));
+/// // The timeline replays them: the app is given the recorded frames.
+/// request(&mut app, EditorRequest::TimelineSeek(5));
+/// for n in 7..=12 {
+///     frame(&mut app, n)?;
+/// }
+/// let replayed = app.world().resource::<RunnerInput>().map(|r| r.replayed());
+/// assert_eq!(replayed, Some(5));
+/// app.stop()?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn runner_input(world: &mut World, input: &mut FrameInput) {
+    let Some(state) = world.resource_mut::<RunnerInput>() else {
+        return;
+    };
+    let mut state = *state;
+    if let Some(editor) = world.resource_mut::<EditorResource>() {
+        state.frame(&mut editor.0, input);
+    }
+    if let Some(slot) = world.resource_mut::<RunnerInput>() {
+        *slot = state;
+    }
 }

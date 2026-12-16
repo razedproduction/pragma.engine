@@ -23,7 +23,9 @@
 //! | Ctrl+Z, Ctrl+Y | undo, redo |
 //! | Esc | cancel a drag, clear the selection |
 //!
-//! The simulation starts paused (editing); the toolbar plays, pauses and steps it. Errors end
+//! The simulation starts paused (editing); the toolbar plays, pauses and steps it, Stop puts the
+//! scene back as it was before Play, and the timeline replays the session's recorded frames (the
+//! runner's input filter, `pragma_engine_editor::runner_input`, DECISIONS.md #30). Errors end
 //! the editor with a message and a non-zero status, never a panic (DECISIONS.md #8).
 #![forbid(unsafe_code)]
 
@@ -156,13 +158,19 @@ fn run() -> Result<RunSummary, Box<dyn Error>> {
         editor,
         None,
     )?;
-    let mut runner = PlatformRunner::new(&mut platform, window);
+    let mut runner = PlatformRunner::new(&mut platform, window).with_input_filter(editor_input);
     if let Some(frames) = args.frames {
         runner = runner.with_frame_limit(frames);
     }
     let summary = app.run(runner)?;
     report(&app);
     Ok(summary)
+}
+
+/// The runner's input filter: the editor records the frames of a play session and serves the
+/// frames of its replay (`pragma_engine_editor::runner_input`).
+fn editor_input(app: &mut App, input: &mut FrameInput) {
+    pragma_engine_editor::runner_input(app.world_mut(), input);
 }
 
 /// The editor's app: the engine's modules, the editor, the default scene; with `targets`, the
@@ -252,6 +260,7 @@ fn run_demo(
     let summary = app.run(
         PlatformRunner::new(platform, window)
             .with_frame_limit(frames)
+            .with_input_filter(editor_input)
             .with_clock(capture::fixed_clock())
             .with_script(move |frame, events| script.frame(frame, events))
             .with_hook(move |platform, _| demo::apply_resize(platform, window, &resizes)),
@@ -320,6 +329,7 @@ mod tests {
     use pragma_engine::pragma_runtime::prelude::{Name, Transform};
     use pragma_engine::pragma_runtime::reflect::TypeRegistry;
     use pragma_engine::renderer::RenderBackend;
+    use pragma_engine_editor::RunnerInput;
     use pragma_engine_editor::pragma_editor::EditorResource;
     use pragma_engine_editor::pragma_editor::core::{
         EditorRequest, SelectMode, TRANSFORM, vec3_value,
@@ -341,6 +351,7 @@ mod tests {
             let mut frame = 0_u32;
             PlatformRunner::new(&mut self.platform, self.window)
                 .with_frame_limit(n)
+                .with_input_filter(editor_input)
                 .with_clock(move || {
                     frame = frame.saturating_add(1);
                     start + Duration::from_secs(1) * frame / 60
@@ -449,6 +460,82 @@ mod tests {
             .resource::<EditorResource>()
             .map(|e| (e.0.selection.primary(), e.0.errors()));
         assert_eq!(selected, Some((Some(scene.ball), 0)));
+        assert_eq!(app.report().map(|r| r.totals.faults), Some(0));
+        app.stop()?;
+        Ok(())
+    }
+
+    #[test]
+    fn stop_restores_the_scene_and_the_timeline_replays_the_session() -> Result<(), Box<dyn Error>>
+    {
+        let mut platform = ScriptedPlatform::new();
+        let window = platform.create_window(&WindowConfig::new("pragma-editor"))?;
+        let render = RenderConfig::new(RenderBackend::Null {
+            width: 640,
+            height: 400,
+        });
+        let config = AppConfig::default().with_workers(2);
+        let mut app = app(config, &platform, window, render, editor(), None)?;
+        app.start()?;
+        let mut s = Session {
+            platform,
+            window,
+            clock: Duration::ZERO,
+        };
+        s.frames(&mut app, 3)?;
+        let scene = app
+            .world()
+            .resource::<scene::SceneEntities>()
+            .map(|s| *s)
+            .ok_or("no scene")?;
+        let ball = |app: &App| app.world().get::<Transform>(scene.ball).copied();
+        let replay = |app: &App| {
+            app.world()
+                .resource::<EditorResource>()
+                .and_then(|e| e.0.replay().map(|r| (r.len(), r.cursor())))
+        };
+        let start = ball(&app);
+        let before = steps(&app);
+
+        // Play: the balls fall while the runner records every frame.
+        request(&mut app, EditorRequest::Play);
+        s.frames(&mut app, 20)?;
+        assert!(steps(&app) > before + 10, "{}", steps(&app));
+        assert_ne!(ball(&app), start);
+
+        // Stop: the world is back at the snapshot and the session is a replay.
+        request(&mut app, EditorRequest::Stop);
+        s.frames(&mut app, 3)?;
+        // The frames from the one after Play to the one Stop applied in (it stepped too).
+        assert_eq!(ball(&app), start);
+        let stopped = steps(&app);
+        let played = stopped - before;
+        let (len, cursor) = replay(&app).ok_or("no replay")?;
+        assert_eq!((len, cursor), (20, 0));
+
+        // The timeline plays the recording: the runner gives the app the recorded frames, and the
+        // simulation takes the recorded number of steps.
+        request(&mut app, EditorRequest::TimelineSeek(len));
+        s.frames(&mut app, u64::try_from(len)? + 4)?;
+        assert_eq!(replay(&app), Some((len, len)));
+        let replayed = app.world().resource::<RunnerInput>().map(|r| r.replayed());
+        assert_eq!(replayed, Some(u64::try_from(len)?));
+        // The app's fixed-step accumulator is not part of the runtime's snapshot: the first
+        // replayed frame may take one step more or less than it took live.
+        let replayed_steps = steps(&app) - stopped;
+        assert!(
+            replayed_steps.abs_diff(played) <= 1,
+            "{replayed_steps} vs {played}"
+        );
+        // At the end of the recording the clock holds still.
+        s.frames(&mut app, 5)?;
+        assert_eq!(steps(&app) - stopped, replayed_steps);
+
+        let errors = app
+            .world()
+            .resource::<EditorResource>()
+            .map(|e| e.0.errors());
+        assert_eq!(errors, Some(0));
         assert_eq!(app.report().map(|r| r.totals.faults), Some(0));
         app.stop()?;
         Ok(())

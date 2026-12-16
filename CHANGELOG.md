@@ -82,12 +82,25 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
   `PostUpdate`, `Extract` and render-stage times after a warm-up, the fps and the most debug
   lines of a frame (samples preallocated for the run, recorded by an exclusive `First` step).
 
+- The E4 editor's play sessions in the engine (DECISIONS #30):
+  - `pragma_engine_platform`: `PlatformRunner::with_input_filter`, called with the app and the
+    frame's filled `FrameInput` right before `App::frame`.
+  - `pragma_engine_editor`: `runner_input` and its `RunnerInput` resource. Each frame gets the
+    editor's control events of the previous frame's requests (a stop's pause reaches the frame
+    right after the restore, which used to take one more fixed step from the restored world), is
+    recorded while a play session runs (`Editor::record_input`) and, while the timeline replays,
+    takes the recorded frame's time step and control events (`Editor::next_replay_input`) with the
+    live platform events kept.
+  - `pragma-editor` installs the filter in its normal run, its `--demo` session and its tests; a
+    headless test plays, stops (the scene is restored), replays the recording on the timeline and
+    checks the steps.
+
 ### Changed
 
 - The renderer moves to its `main` after PR #6 (`0c6a5d8`, cheaper and bounded debug lines), the UI
   to the head of ui PR #7 (`52ec0f6`), the editor to the head of editor PR #5 (`9a28c17`, its E4
-  main) and the runtime to 0.4.0 (`077aec1`, the revision the editor pins); no engine code changes
-  (DECISIONS #29).
+  main) and the runtime to 0.4.0 (`077aec1`, the revision the editor pins) (DECISIONS #29); the
+  engine adopts the editor's play sessions with them (DECISIONS #30).
 - The renderer's `Extract` keeps its list of cameras between frames instead of allocating it
   every frame.
 
