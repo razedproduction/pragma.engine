@@ -121,6 +121,8 @@ pub(crate) struct ExtractState {
     cameras: BTreeMap<Entity, Sent<CameraId, Camera>>,
     /// The same cameras on the capture surface.
     mirrored: BTreeMap<Entity, Sent<CameraId, Camera>>,
+    /// The frame's cameras, kept between frames so that `Extract` does not allocate them.
+    views: Vec<(Entity, Camera3d, LargeTransform)>,
 }
 
 impl ExtractState {
@@ -143,6 +145,7 @@ impl ExtractState {
             meshes: BTreeMap::new(),
             cameras: BTreeMap::new(),
             mirrored: BTreeMap::new(),
+            views: Vec::new(),
         }
     }
 
@@ -332,9 +335,12 @@ pub(crate) fn extract(
     });
 
     // Cameras of the main window, and of its capture mirror.
-    let mut views = Vec::new();
+    let mut views = std::mem::take(&mut state.views);
+    views.clear();
     for (entity, camera, global) in cameras.iter()? {
-        if let Some(transform) = large(global) {
+        if let Some(transform) = large(global)
+            && views.try_reserve(1).is_ok()
+        {
             views.push((entity, *camera, transform));
         }
     }
@@ -354,6 +360,7 @@ pub(crate) fn extract(
             &mut commands,
         );
     }
+    state.views = views;
 
     // The frame's debug shapes, then a clean list for the next frame.
     for item in debug.items() {
