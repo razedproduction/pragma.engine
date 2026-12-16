@@ -76,7 +76,16 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
     session on a real window; CI's `engine-e3-media` artifact with screenshots, an MP4 and a GIF
     of it and of the sandbox on Win32 (WARP), X11 and Wayland (lavapipe).
 
+- The sandbox's measurements of debug layers (docs/roadmap.md, E4, "Debug layers performance"):
+  `--layers all|none|grid,colliders,contacts,axes,default` chooses the layers shown at the start,
+  and a `--frames N` run ends with the mean, p50, p95, p99 and maximum of the real, CPU,
+  `PostUpdate`, `Extract` and render-stage times after a warm-up, the fps and the most debug
+  lines of a frame (samples preallocated for the run, recorded by an exclusive `First` step).
+
 ### Changed
+
+- The renderer's `Extract` keeps its list of cameras between frames instead of allocating it
+  every frame.
 
 - The runtime moves to 0.3.0 (reflection, runtime PR #6, `44ad247`), the renderer to its `main`
   after slice R3 (`5497e5e`), the UI to its U5 merge; pragma.component-editor joins the tree,

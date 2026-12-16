@@ -232,6 +232,45 @@ edited in the inspector, and every change can be undone; the log shows `tracing`
 - [ ] renderer, from M3: debug view modes (normals, overdraw, wireframe)
 - [ ] `pragma-player`: the same app without the editor, loading a saved scene
 
+### Debug layers performance (review record, 2026-12-16)
+
+- Branch `codex/debug-layers-perf` from `main` (`15d3e54`). The fix belongs to the renderer:
+  pragma.component-renderer branch `codex/debug-lines-perf` (`2c9b222`, `9847875`, docs
+  `df26275`, from its `main` `5497e5e`). Neither branch is pushed. This branch keeps the renderer
+  pin at `5497e5e`. Bump it to the renderer's merge commit once that lands on its `main`.
+- Engine changes: the sandbox's `--layers all|none|grid,colliders,contacts,axes,default` and a
+  frame-time summary at the end of `--frames` runs. It prints the mean, p50, p95, p99 and max
+  of the real, CPU, `PostUpdate`, `Extract` and render-stage times after a 10 % warm-up. Samples
+  are preallocated and recorded by an exclusive `First` step. `Extract` reuses its camera list
+  instead of allocating one every frame. No public API change outside the sandbox binary.
+- Reproduced on Windows, release, `sandbox --frames 1500 --no-vsync`, the default adapter.
+  All layers ran at 192 fps (5.20 ms), no layers at 490 fps (2.04 ms). By layer: contacts
+  4.76 ms, colliders 2.34 ms, grid 2.21 ms, axes 2.11 ms. Engine-side costs were small:
+  `PostUpdate` (physics shapes) 0.03 ms, `Extract` 0.04 ms. The render stage grew by 3.1 ms.
+  The contacts layer draws about 150 contact points as 96-segment spheres plus arrows: 14,700
+  of 16,000 lines, 1 MB of ring a frame. The renderer then hashed that ring byte by byte for the
+  capture hash (about 1.7 ms) and tessellated it slowly in `DebugLines::prepare` (1.15 ms).
+  Temporary timers in the renderer measured both; they are not committed.
+- Not the cause: the grid is a fullscreen pass with no CPU geometry. Colliders cost 0.3 ms on
+  1,300 lines. `DebugDraw` keeps its memory and is bounded at 65,536 shapes. The two
+  `RingGrew` warnings a run are one-time GPU ring growth past 1 MiB in each frame slot, with
+  or without the fix. They are not steady-state growth.
+- After the renderer fix (local `[patch]` onto the renderer branch, not committed), with
+  interleaved before / after binaries, two runs each, mean real frame time: all layers
+  5.20 → 2.49 ms (192 → 402 fps), p99 6.29 / 5.88 → 4.59 / 2.89 ms; no layers 2.04 → 1.81 ms; contacts
+  4.76 → 2.34 ms; colliders 2.34 → 1.93 ms. The layers' cost drops from 3.16 to 0.68 ms.
+  Debug builds gain little: render stage 47.8 → 41.2 ms with all layers, 7.7 ms without.
+- Checks on Windows at the pinned renderer: fmt, workspace all-target / all-feature Clippy with
+  warnings denied, workspace tests, docs, Rust 1.89 tests and doctests, the 120-frame debug
+  sandbox smoke run, `tools/audit_workspace.py` (warnings only). `cargo deny` fails only on the
+  inherited RUSTSEC-2026-0192 (`ttf-parser` 0.25.1 via winit), present on `main` too. Not run:
+  Linux, WARP / lavapipe, the `--demo` media sessions, `pragma-editor`.
+- Open questions: should the dev profile optimize the renderer and wgpu (`opt-level` for
+  dependencies), given debug builds stay at about 15 fps with all layers? Should the physics
+  contacts layer draw a cheaper marker than a sphere? A per-view size-based segment count in the
+  renderer would also cut it, but it changes the image. `SceneCommands` is still a new batch
+  every frame, so its debug queue grows from empty each frame.
+
 ## Deferred
 
 Not needed for the editor and kept in the components' own order: runtime M2 (supervisor beyond
