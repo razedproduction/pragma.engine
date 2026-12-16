@@ -271,6 +271,47 @@ edited in the inspector, and every change can be undone; the log shows `tracing`
   renderer would also cut it, but it changes the image. `SceneCommands` is still a new batch
   every frame, so its debug queue grows from empty each frame.
 
+### The E4 editor's play sessions and the debug-lines pins (review record, 2026-12-16)
+
+- Branch `codex/renderer-debug-lines-pin` from `main` (`0fd3997`), not pushed: `17afbb0` (the
+  pins, DECISIONS #29), then the play-session integration and these docs. The pins: renderer
+  `0c6a5d8` (its `main` after PR #6), UI `52ec0f6` (head of ui PR #7), editor `9a28c17` (head of
+  editor PR #5, on its E4 `main` `3489045`), runtime 0.4.0 `077aec1`. Both sibling PRs are still
+  open: re-pin to their merge commits if the merges create new ones (a fast-forward keeps them).
+- API: `PlatformRunner::with_input_filter` (new, additive); `pragma_engine_editor::runner_input`
+  and `RunnerInput` (new). `EditorUiModule` inserts `RunnerInput`. No change to existing APIs.
+- Behavior (DECISIONS #30): every frame gets the editor's control events of the previous frame's
+  requests before `App::frame`. Before, a stop's pause arrived two frames after the restore and
+  the simulation took one more fixed step from the restored scene (found by the new test).
+  While a play session runs the runner records each frame; the timeline's replay gives the app
+  the recorded control events and time steps, with live platform events kept.
+- `pragma-editor --demo`: the reported failure ("three single steps ran 0 steps") did not
+  reproduce at `17afbb0`: 21 of 22 runs passed. The failing run missed the pause click (29 steps
+  instead of 3), a different symptom. Its cause is not found; the real OS cursor over the window
+  is a candidate. With the integration, 6 of 6 runs passed. The scripted session is unchanged:
+  it plays, pauses and steps without Stop, and none of the E4 changes (restore on stop, the
+  history frozen while playing, the timeline) alter what it checks. Restore and replay are checked
+  by a headless test (`stop_restores_the_scene_and_the_timeline_replays_the_session`) instead of
+  the media session.
+- Checks on Windows: fmt, workspace all-target / all-feature Clippy with warnings denied,
+  workspace tests, docs, Rust 1.89 tests and doctests, `tools/audit_workspace.py` (warnings only),
+  the 120-frame smoke runs of `clear`, `sandbox` and `pragma-editor`, `pragma-editor --demo` (6
+  runs). `cargo deny` fails only on the inherited RUSTSEC-2026-0192 (`ttf-parser` via winit). Not
+  run: Linux, WARP / lavapipe, the CI media artifacts.
+- Sandbox at these pins, release, `--frames 1500 --no-vsync`, mean real frame time of two runs:
+  all layers 2.442 / 2.438 ms (about 410 fps; p99 2.87 / 2.84 ms), no layers 1.801 / 1.801 ms
+  (about 555 fps; p99 2.13 / 2.14 ms). Before the renderer fix: 5.20 ms (192 fps) and 2.04 ms
+  (490 fps); with the fix through a local patch: 2.49 and 1.81 ms. The layers now cost about
+  0.64 ms a frame.
+- Gaps and open questions: the recording holds time and control events only, so a game's own
+  input (platform events) is not replayed; the app's fixed-step accumulator is not part of the
+  runtime's snapshot, so a replay may take one step more or less at its start (the test allows
+  one). Should the runtime snapshot or reset it, and record input through its extras? The
+  recording grows a `VecDeque` up to 36 000 frames and clones each frame's control events while a
+  session runs (the editor library's cost). The demo's one missed click is unexplained. The
+  E4 roadmap items stay open: scenes are saved and loaded only through the editor library, the
+  restore and the timeline are not in the media session, and `pragma-player` does not exist.
+
 ## Deferred
 
 Not needed for the editor and kept in the components' own order: runtime M2 (supervisor beyond
