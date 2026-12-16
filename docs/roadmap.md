@@ -220,6 +220,12 @@ edited in the inspector, and every change can be undone; the log shows `tracing`
 
 ## E4 — Editing and debugging
 
+#### E4 pin review (2026-12-17)
+
+Range `d58dcce..HEAD` for this pin update. Pin runtime `1b720d1`, editor `722b506`, platform `bde02f6` and input `c4e791b` for E4.
+No public API change in this update. Windows locked workspace tests, strict Clippy and audit passed without overrides. All 54 pragma packages resolve once. Cargo deny still reports RUSTSEC-2026-0192.
+Linux and hosted CI pending. Recheck the revisions after upstream merges.
+
 - [ ] runtime, from M4: scenes in the text encoding, save and load (no prefabs or migrations
       yet); snapshots for the play mode (state restored on stop)
 - [ ] editor: add and remove components and entities, duplicate, reparent by drag and drop
