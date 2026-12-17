@@ -632,26 +632,31 @@ mod tests {
         encoder
             .write_header()?
             .write_image_data(&[255, 0, 0, 255])?;
-        let mut platform = ScriptedPlatform::new();
-        let window = platform.create_window(&WindowConfig::new("pragma-editor"))?;
-        let render = RenderConfig::new(RenderBackend::Null {
-            width: 640,
-            height: 400,
-        });
-        let config = AppConfig::default().with_workers(2);
-        let mut app = app(config, &platform, window, render, editor(), None)?;
-        app.start()?;
-        let mut s = Session {
-            platform,
-            window,
-            clock: Duration::ZERO,
-            project: project::Project::new(&app, root.clone()),
-        };
+        let launch = || -> Result<(App, Session), Box<dyn Error>> {
+            let mut platform = ScriptedPlatform::new();
+            let window = platform.create_window(&WindowConfig::new("pragma-editor"))?;
+            let render = RenderConfig::new(RenderBackend::Null {
+                width: 640,
+                height: 400,
+            });
+            let config = AppConfig::default().with_workers(2);
+            let mut app = app(config, &platform, window, render, editor(), None)?;
+            app.start()?;
+            let s = Session {
+                platform,
+                window,
+                clock: Duration::ZERO,
+                project: project::Project::new(&app, root.clone()),
+            };
 
+            Ok((app, s))
+        };
+        let (mut app, mut s) = launch()?;
+        request(&mut app, EditorRequest::NewScene { discard: true });
         s.frames(&mut app, 3)?;
         let mut meshes = Query::<(Entity, &ModelPart, &Mesh3d)>::new()?;
         s.platform.push_event(PlatformEvent::FileDropped {
-            window,
+            window: s.window,
             path: file.clone(),
         });
         for _ in 0..100 {
@@ -682,6 +687,29 @@ mod tests {
                 Vec3::new(2., 0., 0.)
             );
         }
+        request(
+            &mut app,
+            EditorRequest::Instantiate {
+                scene: scene::cube_template(),
+                parent: None,
+            },
+        );
+        s.frames(&mut app, 3)?;
+        let id = Query::<&pragma_engine_editor::pragma_editor::core::SceneId>::new()?
+            .iter(app.world())?
+            .next()
+            .copied()
+            .ok_or("missing id")?;
+        request(
+            &mut app,
+            EditorRequest::SetField {
+                entity: id,
+                component: TRANSFORM.into(),
+                path: "translation".into(),
+                value: vec3_value(Vec3::new(4., 5., 6.)),
+            },
+        );
+        s.frames(&mut app, 2)?;
         let saved = root.join("saved.scene");
         request(&mut app, EditorRequest::SaveSceneAs(saved.clone()));
         s.frames(&mut app, 2)?;
@@ -691,9 +719,10 @@ mod tests {
                 && text.contains("pragma.Primitive")
                 && !text.contains("Mesh3d")
         );
-        request(&mut app, EditorRequest::NewScene { discard: true });
-        s.frames(&mut app, 2)?;
-        assert_eq!(meshes.iter(app.world())?.count(), 0);
+        app.stop()?;
+        drop((app, s));
+        let (mut app, mut s) = launch()?;
+        s.frames(&mut app, 3)?;
         request(
             &mut app,
             EditorRequest::OpenScene {
@@ -701,8 +730,7 @@ mod tests {
                 discard: true,
             },
         );
-        // Open with a cold asset server, as after restarting the editor.
-        s.project = project::Project::new(&app, root.clone());
+        let mut meshes = Query::<(Entity, &ModelPart, &Mesh3d)>::new()?;
         for _ in 0..100 {
             s.frames(&mut app, 2)?;
             if meshes.iter(app.world())?.count() == 2 {
@@ -712,6 +740,37 @@ mod tests {
         assert_eq!(meshes.iter(app.world())?.count(), 2);
         let mut all = Query::<&Mesh3d>::new()?;
         let count = all.iter(app.world())?.count();
+        assert_eq!(count, 3);
+        for stage in ["opened", "stopped"] {
+            if stage == "stopped" {
+                request(&mut app, EditorRequest::Play);
+                s.frames(&mut app, 10)?;
+                assert!(steps(&app) > 0);
+                request(&mut app, EditorRequest::Pause);
+                s.frames(&mut app, 3)?;
+                for _ in 0..10 {
+                    let before = steps(&app);
+                    request(&mut app, EditorRequest::Step(1));
+                    s.frames(&mut app, 3)?;
+                    assert_eq!(steps(&app), before + 1);
+                }
+                request(&mut app, EditorRequest::Stop);
+                s.frames(&mut app, 5)?;
+            }
+            let edited = pragma_engine_editor::pragma_editor::core::resolve(app.world(), id)?;
+            assert_eq!(
+                app.world().get::<Transform>(edited).map(|t| t.translation),
+                Some(Vec3::new(4., 5., 6.))
+            );
+            let mut parts = meshes.iter(app.world())?;
+            let first = parts.next().ok_or("missing textured pair")?.2.material;
+            assert_ne!(first, parts.next().ok_or("missing second part")?.2.material);
+            let path = root.join(format!("{stage}.scene"));
+            request(&mut app, EditorRequest::SaveSceneAs(path.clone()));
+            s.frames(&mut app, 2)?;
+            assert_eq!(std::fs::read_to_string(path)?, text);
+            assert_eq!(meshes.iter(app.world())?.count(), 2);
+        }
         request(
             &mut app,
             EditorRequest::Instantiate {
