@@ -436,6 +436,26 @@ Linux and hosted CI pending. Recheck the revisions after upstream merges.
   Should the editor expose a document generation so unrelated edits can safely
   coexist with an in-flight import? Mesh conversion still runs on the runner.
 
+### E4 scene lifecycle review (2026-12-18)
+
+- Range be0e39f..66876f1, tests only. GitHub compared the PR head with merged
+  main 7467e43 (zero changed files). Local fetch failed on DNS. Rebase before handoff
+  to main. No API, dependency, unsafe or baseline changes.
+- The dropped-model test starts a new document, imports two parts, creates a
+  cube, edits translation and saves. A second App with fresh platform, world
+  and project opens it. Compare serialized scenes on open and after Stop,
+  resolve the edited SceneId, check separate material handles and count ten
+  paused single steps. Undo, redo and asset recovery still run afterward.
+- Passed offline on Windows: fmt, workspace Clippy, all-feature workspace
+  tests and docs, final editor tests, 1.89 all-target tests and doctests,
+  workspace audit (warnings). Offline deny flags inherited unmaintained
+  ttf-parser. Existing debug binary passed a 30-frame smoke run. Both
+  debug and release window demos passed 497 frames including three steps.
+- Open: can intermittent missed clicks be reproduced manually? The full
+  lifecycle uses scripted input and null rendering. Native file dialogs,
+  reopening across OS processes and rendered material fidelity remain
+  unverified. Distinct handles alone do not prove texture correctness.
+
 ## Deferred
 
 Not needed for the editor and kept in the components' own order: runtime M2 (supervisor beyond
