@@ -31,6 +31,7 @@
 
 mod capture;
 mod demo;
+mod project;
 mod scene;
 mod shapes;
 
@@ -58,6 +59,8 @@ struct Args {
     frames: Option<u64>,
     no_vsync: bool,
     demo: Option<PathBuf>,
+    project: Option<PathBuf>,
+    import: Option<PathBuf>,
 }
 
 fn args() -> Result<Args, String> {
@@ -65,6 +68,8 @@ fn args() -> Result<Args, String> {
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--project" => parsed.project = Some(args.next().ok_or("missing project")?.into()),
+            "--import" => parsed.import = Some(args.next().ok_or("missing model")?.into()),
             "--frames" => {
                 let n = args.next().and_then(|v| v.parse().ok());
                 parsed.frames = Some(n.ok_or("--frames needs a number of frames")?);
@@ -76,7 +81,7 @@ fn args() -> Result<Args, String> {
             }
             "--help" | "-h" => {
                 return Err(
-                    "usage: pragma-editor [--frames N] [--no-vsync] [--demo DIR]".to_owned(),
+                    "usage: pragma-editor [--project DIR] [--import FILE] [--frames N] [--no-vsync] [--demo DIR]".to_owned(),
                 );
             }
             other => return Err(format!("unknown argument `{other}` (try --help)")),
@@ -104,6 +109,7 @@ fn main() -> ExitCode {
 /// The editor with the default scene's camera and bounds.
 fn editor() -> Editor {
     let mut editor = Editor::new();
+    scene::templates(&mut editor);
     editor.bounds = scene::bounds;
     editor.camera = EditorCamera::new(Vec3::new(0.0, 1.0, 0.0), 30.0, -24.0, 12.5);
     editor
@@ -137,7 +143,12 @@ fn install_log(log: &LogBuffer) -> Result<(), Box<dyn Error>> {
 
 fn run() -> Result<RunSummary, Box<dyn Error>> {
     let args = args()?;
-    let editor = editor();
+    let mut editor = editor();
+    let root = args.project.unwrap_or_else(|| PathBuf::from("./project"));
+    std::fs::create_dir_all(&root)?;
+    if let Some(file) = args.import {
+        editor.request(pragma_engine_editor::pragma_editor::core::EditorRequest::Import(file));
+    }
     install_log(&editor.log)?;
     let mut platform = Platform::new(&PlatformConfig::default().with_app_id("pragma-editor"))?;
     let size = LogicalSize {
@@ -147,7 +158,7 @@ fn run() -> Result<RunSummary, Box<dyn Error>> {
     let window = platform
         .create_window(&WindowConfig::new("pragma.engine: editor").with_inner_size(size))?;
     if let Some(out) = &args.demo {
-        return run_demo(&mut platform, window, editor, out);
+        return run_demo(&mut platform, window, editor, out, root);
     }
     let render = RenderConfig::default().with_vsync(!args.no_vsync);
     let mut app = app(
@@ -158,7 +169,9 @@ fn run() -> Result<RunSummary, Box<dyn Error>> {
         editor,
         None,
     )?;
-    let mut runner = PlatformRunner::new(&mut platform, window).with_input_filter(editor_input);
+    let mut project = project::Project::new(&app, root);
+    let mut runner = PlatformRunner::new(&mut platform, window)
+        .with_input_filter(move |app, input| project.frame(app, input));
     if let Some(frames) = args.frames {
         runner = runner.with_frame_limit(frames);
     }
@@ -233,6 +246,7 @@ fn run_demo(
     window: WindowId,
     editor: Editor,
     out: &Path,
+    root: PathBuf,
 ) -> Result<RunSummary, Box<dyn Error>> {
     let scale = platform.window_info(window)?.scale_factor;
     let log = editor.log.clone();
@@ -257,10 +271,11 @@ fn run_demo(
         capture::FPS,
         out.display()
     );
+    let mut project = project::Project::new(&app, root);
     let summary = app.run(
         PlatformRunner::new(platform, window)
             .with_frame_limit(frames)
-            .with_input_filter(editor_input)
+            .with_input_filter(move |app, input| project.frame(app, input))
             .with_clock(capture::fixed_clock())
             .with_script(move |frame, events| script.frame(frame, events))
             .with_hook(move |platform, _| demo::apply_resize(platform, window, &resizes)),
@@ -343,6 +358,7 @@ mod tests {
         platform: ScriptedPlatform,
         window: WindowId,
         clock: Duration,
+        project: project::Project,
     }
 
     impl Session {
@@ -351,7 +367,7 @@ mod tests {
             let mut frame = 0_u32;
             PlatformRunner::new(&mut self.platform, self.window)
                 .with_frame_limit(n)
-                .with_input_filter(editor_input)
+                .with_input_filter(|app, input| self.project.frame(app, input))
                 .with_clock(move || {
                     frame = frame.saturating_add(1);
                     start + Duration::from_secs(1) * frame / 60
@@ -389,6 +405,7 @@ mod tests {
             platform,
             window,
             clock: Duration::ZERO,
+            project: project::Project::new(&app, std::env::temp_dir()),
         };
         s.frames(&mut app, 3)?;
 
@@ -408,7 +425,12 @@ mod tests {
             .map(|s| *s)
             .ok_or("no scene")?;
         assert_eq!(
-            app.world().get::<Name>(scene.crate_box).map(Name::as_str),
+            app.world()
+                .get::<Name>(pragma_engine_editor::pragma_editor::core::resolve(
+                    app.world(),
+                    scene.crate_box
+                )?)
+                .map(Name::as_str),
             Some("Crate")
         );
 
@@ -418,7 +440,8 @@ mod tests {
         assert_eq!(steps(&app), before);
 
         // Select, edit a field, undo: the transform is back exactly.
-        let start = app.world().get::<Transform>(scene.ball).copied();
+        let ball = pragma_engine_editor::pragma_editor::core::resolve(app.world(), scene.ball)?;
+        let start = app.world().get::<Transform>(ball).copied();
         request(
             &mut app,
             EditorRequest::Select {
@@ -436,14 +459,11 @@ mod tests {
             },
         );
         s.frames(&mut app, 2)?;
-        let moved = app
-            .world()
-            .get::<Transform>(scene.ball)
-            .map(|t| t.translation);
+        let moved = app.world().get::<Transform>(ball).map(|t| t.translation);
         assert_eq!(moved, Some(Vec3::new(1.0, 5.0, 1.0)));
         request(&mut app, EditorRequest::Undo);
         s.frames(&mut app, 2)?;
-        assert_eq!(app.world().get::<Transform>(scene.ball).copied(), start);
+        assert_eq!(app.world().get::<Transform>(ball).copied(), start);
 
         // Play: the world steps; step(1) pauses and runs exactly one fixed step.
         request(&mut app, EditorRequest::Play);
@@ -481,6 +501,7 @@ mod tests {
             platform,
             window,
             clock: Duration::ZERO,
+            project: project::Project::new(&app, std::env::temp_dir()),
         };
         s.frames(&mut app, 3)?;
         let scene = app
@@ -488,13 +509,27 @@ mod tests {
             .resource::<scene::SceneEntities>()
             .map(|s| *s)
             .ok_or("no scene")?;
-        let ball = |app: &App| app.world().get::<Transform>(scene.ball).copied();
+        let ball = |app: &App| {
+            pragma_engine_editor::pragma_editor::core::resolve(app.world(), scene.ball)
+                .ok()
+                .and_then(|e| app.world().get::<Transform>(e))
+                .copied()
+        };
         let replay = |app: &App| {
             app.world()
                 .resource::<EditorResource>()
                 .and_then(|e| e.0.replay().map(|r| (r.len(), r.cursor())))
         };
         let start = ball(&app);
+        assert!(start.is_some());
+        request(
+            &mut app,
+            EditorRequest::Select {
+                entity: scene.ball,
+                mode: SelectMode::Replace,
+            },
+        );
+        s.frames(&mut app, 1)?;
         let before = steps(&app);
 
         // Play: the balls fall while the runner records every frame.
@@ -508,6 +543,12 @@ mod tests {
         s.frames(&mut app, 3)?;
         // The frames from the one after Play to the one Stop applied in (it stepped too).
         assert_eq!(ball(&app), start);
+        assert_eq!(
+            app.world()
+                .resource::<EditorResource>()
+                .and_then(|e| e.0.selection.primary()),
+            Some(scene.ball)
+        );
         let stopped = steps(&app);
         let played = stopped - before;
         let (len, cursor) = replay(&app).ok_or("no replay")?;
@@ -538,6 +579,180 @@ mod tests {
         assert_eq!(errors, Some(0));
         assert_eq!(app.report().map(|r| r.totals.faults), Some(0));
         app.stop()?;
+        Ok(())
+    }
+
+    #[test]
+    fn dropped_model_round_trips_and_rebuilds() -> Result<(), Box<dyn Error>> {
+        use pragma_engine::{
+            models::ModelPart,
+            pragma_ecs::{Entity, Query},
+            pragma_platform::PlatformEvent,
+        };
+        let root = std::env::temp_dir().join(format!(
+            "pragma-import-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        std::fs::create_dir(&root)?;
+        let file = root.join("triangle.gltf");
+        std::fs::write(
+            &file,
+            r#"{
+              "asset":{"version":"2.0"},
+              "buffers":[{"uri":"triangle.bin","byteLength":36}],
+              "bufferViews":[{"buffer":0,"byteLength":36}],
+              "accessors":[{"bufferView":0,"componentType":5126,"count":3,
+                            "type":"VEC3","min":[0,0,0],"max":[1,1,0]}],
+              "images":[{"uri":"maps/color.png"}],"textures":[{"source":0}],
+              "materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],
+              "meshes":[{"primitives":[{"attributes":{"POSITION":0},"material":0},
+                                       {"attributes":{"POSITION":0}}]}],
+              "nodes":[{"translation":[2,0,0],"children":[1]},{"mesh":0}],
+              "scenes":[{"nodes":[0]}],"scene":0
+            }"#,
+        )?;
+        std::fs::write(
+            root.join("triangle.bin"),
+            [0f32, 0., 0., 1., 0., 0., 0., 1., 0.]
+                .into_iter()
+                .flat_map(f32::to_le_bytes)
+                .collect::<Vec<_>>(),
+        )?;
+        // A missing external file must leave the destination available for retry.
+        assert!(pragma_engine::assets::copy_model(&root, &file).is_err());
+        assert!(!root.join("assets/triangle").exists());
+        std::fs::create_dir(root.join("maps"))?;
+        let image = root.join("maps/color.png");
+        let mut encoder = png::Encoder::new(std::fs::File::create(&image)?, 1, 1);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder
+            .write_header()?
+            .write_image_data(&[255, 0, 0, 255])?;
+        let mut platform = ScriptedPlatform::new();
+        let window = platform.create_window(&WindowConfig::new("pragma-editor"))?;
+        let render = RenderConfig::new(RenderBackend::Null {
+            width: 640,
+            height: 400,
+        });
+        let config = AppConfig::default().with_workers(2);
+        let mut app = app(config, &platform, window, render, editor(), None)?;
+        app.start()?;
+        let mut s = Session {
+            platform,
+            window,
+            clock: Duration::ZERO,
+            project: project::Project::new(&app, root.clone()),
+        };
+
+        s.frames(&mut app, 3)?;
+        let mut meshes = Query::<(Entity, &ModelPart, &Mesh3d)>::new()?;
+        s.platform.push_event(PlatformEvent::FileDropped {
+            window,
+            path: file.clone(),
+        });
+        for _ in 0..100 {
+            s.frames(&mut app, 2)?;
+            if meshes.iter(app.world())?.count() == 2 {
+                break;
+            }
+        }
+        assert_eq!(meshes.iter(app.world())?.count(), 2);
+        assert!(root.join("assets/triangle/triangle.bin").exists());
+        for (entity, part, _) in meshes.iter(app.world())? {
+            assert_eq!(part.source, "/assets/triangle/triangle.gltf");
+            let parent = app
+                .world()
+                .get::<Parent>(entity)
+                .ok_or("missing mesh node")?
+                .get();
+            let root_node = app
+                .world()
+                .get::<Parent>(parent)
+                .ok_or("missing root")?
+                .get();
+            assert_eq!(
+                app.world()
+                    .get::<Transform>(root_node)
+                    .ok_or("missing pose")?
+                    .translation,
+                Vec3::new(2., 0., 0.)
+            );
+        }
+        let saved = root.join("saved.scene");
+        request(&mut app, EditorRequest::SaveSceneAs(saved.clone()));
+        s.frames(&mut app, 2)?;
+        let text = std::fs::read_to_string(&saved)?;
+        assert!(
+            text.contains("pragma.ModelPart")
+                && text.contains("pragma.Primitive")
+                && !text.contains("Mesh3d")
+        );
+        request(&mut app, EditorRequest::NewScene { discard: true });
+        s.frames(&mut app, 2)?;
+        assert_eq!(meshes.iter(app.world())?.count(), 0);
+        request(
+            &mut app,
+            EditorRequest::OpenScene {
+                path: saved,
+                discard: true,
+            },
+        );
+        // Open with a cold asset server, as after restarting the editor.
+        s.project = project::Project::new(&app, root.clone());
+        for _ in 0..100 {
+            s.frames(&mut app, 2)?;
+            if meshes.iter(app.world())?.count() == 2 {
+                break;
+            }
+        }
+        assert_eq!(meshes.iter(app.world())?.count(), 2);
+        let mut all = Query::<&Mesh3d>::new()?;
+        let count = all.iter(app.world())?.count();
+        request(
+            &mut app,
+            EditorRequest::Instantiate {
+                scene: scene::cube_template(),
+                parent: None,
+            },
+        );
+        s.frames(&mut app, 3)?;
+        assert_eq!(all.iter(app.world())?.count(), count + 1);
+        request(&mut app, EditorRequest::Undo);
+        s.frames(&mut app, 3)?;
+        assert_eq!(all.iter(app.world())?.count(), count);
+        request(&mut app, EditorRequest::Redo);
+        s.frames(&mut app, 3)?;
+        assert_eq!(all.iter(app.world())?.count(), count + 1);
+        // The untextured sibling stays visible when just the map disappears.
+        for (original, model, visible) in [
+            (&image, root.join("assets/triangle/maps/color.png"), 1),
+            (&file, root.join("assets/triangle/triangle.gltf"), 0),
+        ] {
+            std::fs::remove_file(&model)?;
+            for expected in [visible, 2] {
+                if expected == 2 {
+                    std::fs::copy(original, &model)?;
+                }
+                let deadline = std::time::Instant::now() + Duration::from_secs(5);
+                while meshes.iter(app.world())?.count() != expected
+                    && std::time::Instant::now() < deadline
+                {
+                    s.frames(&mut app, 2)?;
+                }
+                assert_eq!(meshes.iter(app.world())?.count(), expected);
+            }
+        }
+        request(&mut app, EditorRequest::Import(file));
+        s.frames(&mut app, 2)?;
+        request(&mut app, EditorRequest::NewScene { discard: true });
+        s.frames(&mut app, 10)?;
+        assert_eq!(Query::<&ModelPart>::new()?.iter(app.world())?.count(), 0);
+        assert!(root.join("assets/triangle-1/triangle.gltf").exists());
+        std::fs::remove_dir_all(root)?;
         Ok(())
     }
 }

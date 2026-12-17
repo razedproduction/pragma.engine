@@ -166,7 +166,7 @@ fn run() -> Result<RunSummary, Box<dyn Error>> {
 
     let mut runner = with_project(
         PlatformRunner::new(&mut platform, window),
-        &app,
+        &mut app,
         args.project,
     )?;
     if let Some(frames) = args.frames {
@@ -180,7 +180,7 @@ fn run() -> Result<RunSummary, Box<dyn Error>> {
 
 fn with_project<'a>(
     mut runner: PlatformRunner<'a, Platform>,
-    app: &App,
+    app: &mut App,
     file: Option<std::path::PathBuf>,
 ) -> Result<PlatformRunner<'a, Platform>, Box<dyn Error>> {
     if let Some(file) = file {
@@ -192,20 +192,13 @@ fn with_project<'a>(
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(std::path::Path::new("."));
-        let mut project = pragma_engine::assets::Project::open(
-            app.executor().clone(),
-            root.into(),
-            &format!("/{name}"),
-        )?;
-        let mut peak = std::time::Duration::ZERO;
-        runner = runner.with_input(move |input, frame| {
-            let t = std::time::Instant::now();
-            project.frame(input, frame)?;
-            peak = peak.max(t.elapsed());
-            if frame.is_multiple_of(30) {
-                println!("frame={frame} peak_asset_poll={peak:?}")
+        let mut models = pragma_engine::models::Models::new(app.executor().clone(), root.into());
+        app.world_mut().insert_resource(scene::ProjectPreview);
+        models.open(format!("/{name}"));
+        runner = runner.with_input_filter(move |app, input| {
+            if let Err(e) = models.frame(app.world_mut(), input) {
+                eprintln!("{e}");
             }
-            Ok(())
         });
     }
     Ok(runner)
@@ -236,8 +229,9 @@ fn run_demo(
         demo::FPS,
         out.display()
     );
+    let runner = with_project(PlatformRunner::new(platform, window), &mut app, file)?;
     let summary = app.run(
-        with_project(PlatformRunner::new(platform, window), &app, file)?
+        runner
             .with_frame_limit(frames)
             .with_clock(demo::fixed_clock())
             .with_script(move |frame, events| script.frame(frame, events))

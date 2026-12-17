@@ -34,11 +34,11 @@ pragma_rhi = "1.0.0"
 # Unpublished siblings: git dependencies pinned to a commit of their main (DECISIONS.md #10, #12,
 # #13), each allowed in deny.toml [sources]. Every sibling resolves to the same revision of a shared
 # dependency, so the tree holds one pragma_platform and one pragma_math (DECISIONS.md #13).
-# pragma.component-platform main (0.1.0, M1; the revision pragma_input_platform pins).
-pragma_platform = { git = "https://github.com/razedproduction/pragma.component-platform", rev = "6a4c6b821f2c21c9781f27d5e409bd55d6dd1d98", version = "=0.1.0", default-features = false }
-# pragma.component-input main (0.1.0, M1) and its platform bridge.
-pragma_input = { git = "https://github.com/razedproduction/pragma.component-input", rev = "79c558117a86241b066dacacfff700adb4170a53", version = "=0.1.0" }
-pragma_input_platform = { git = "https://github.com/razedproduction/pragma.component-input", rev = "79c558117a86241b066dacacfff700adb4170a53", version = "=0.1.0" }
+# pragma.component-platform PR #4 (0.1.0, M1; the revision pragma_input_platform pins).
+pragma_platform = { git = "https://github.com/razedproduction/pragma.component-platform", rev = "bde02f6a6fa9acf5a3eca5f51aeaecc04c982e20", version = "=0.1.0", default-features = false }
+# pragma.component-input main after PR #4 (0.1.0, M1) and its platform bridge.
+pragma_input = { git = "https://github.com/razedproduction/pragma.component-input", rev = "d2aa4778029602f9118aa30617248d6b7adef61f", version = "=0.1.0" }
+pragma_input_platform = { git = "https://github.com/razedproduction/pragma.component-input", rev = "d2aa4778029602f9118aa30617248d6b7adef61f", version = "=0.1.0" }
 # pragma.component-math 0.3.0, the revision the renderer pins.
 pragma_math = { git = "https://github.com/razedproduction/pragma.component-math", rev = "e0c633d022cf67d50edce38ee363773b3187c8c0", version = "=0.3.0" }
 # pragma.component-renderer main (0.0.1) after PR #6 (slice R3 and cheaper, bounded debug lines):
@@ -50,14 +50,10 @@ pragma_renderer = { git = "https://github.com/razedproduction/pragma.component-r
 # above).
 pragma_ui = { git = "https://github.com/razedproduction/pragma.component-ui", rev = "52ec0f631653c39ed19c103af437b04cef0d429a", version = "=0.0.1" }
 pragma_ui_renderer = { git = "https://github.com/razedproduction/pragma.component-ui", rev = "52ec0f631653c39ed19c103af437b04cef0d429a", version = "=0.0.1" }
-# pragma.component-runtime 0.4.0: M1 and its editor slices E1 (transforms, the runner hook, single
-# steps), E3 (reflection, the type registry) and M4 (scenes, the revision the editor pins), its
-# main after PR #7.
-pragma_runtime = { git = "https://github.com/razedproduction/pragma.component-runtime", rev = "077aec1986ed70d6571d72c4e938af97f5f1f15c", version = "=0.4.0", default-features = false, features = ["transform"] }
-# pragma.component-editor (0.0.1, E4; the head of editor PR #5 on its main after PR #4, ui
-# 52ec0f6, runtime 077aec1): the editor model, panels and tools; the engine implements
-# its viewport contract (DECISIONS.md #24).
-pragma_editor = { git = "https://github.com/razedproduction/pragma.component-editor", rev = "9a28c179eb110e53813449aeead506ef82356f69", version = "=0.0.1" }
+# Runtime PR #8: stable scene IDs and snapshots. Keep aligned with editor.
+pragma_runtime = { git = "https://github.com/razedproduction/pragma.component-runtime", rev = "1b720d15eaf66455ca33955efe9bd5bbe4a84476", version = "=0.4.0", default-features = false, features = ["transform", "scene"] }
+# Editor main after PR #6: import requests, scene templates and stable selection.
+pragma_editor = { git = "https://github.com/razedproduction/pragma.component-editor", rev = "8c2a6f5b2a3aed737fed0a8f16969d6745c07c6d", version = "=0.0.1" }
 # Physis (pragma.component-physics) master: the fork's rapier3d, stepped once per call (physics
 # needs nothing new for E1, docs/roadmap.md).
 rapier3d = { git = "https://github.com/razedproduction/pragma.component-physics", rev = "3ac070a6cbb5debabf13c7004315ca66a50bf69d", version = "=0.36.1" }

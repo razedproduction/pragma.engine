@@ -72,9 +72,11 @@ fn with_host<T>(app: &mut App, f: impl FnOnce(&mut RenderHost<'_>) -> T) -> Resu
     let mut hosts = world.remove_resource::<ViewportHosts>().ok_or("no hosts")?;
     let mut picks = world.remove_resource::<RenderPicks>().ok_or("no picks")?;
     let out = {
-        let assets = world.resource_mut::<RenderAssets>().ok_or("no assets")?;
-        let mut host = RenderHost::new(&mut hosts, assets.commands(), &mut picks);
-        f(&mut host)
+        let mut assets = world.remove_resource::<RenderAssets>().ok_or("no assets")?;
+        let mut host = RenderHost::new(world, &mut hosts, assets.commands(), &mut picks);
+        let result = f(&mut host);
+        world.insert_resource(assets);
+        result
     };
     world.insert_resource(hosts);
     world.insert_resource(picks);
@@ -128,7 +130,12 @@ fn picks_go_through_the_renderer_and_answer_once() -> Result {
     let camera = CameraView::new(Vec3::new(0.0, 0.0, 3.0), Quat::IDENTITY);
     let size = ViewportSize::new(64, 48);
     let mut overlay = Overlay::default();
-    overlay.selected.push(target);
+    pragma_editor::core::pragma_runtime::scene::assign_scene_ids(app.world_mut())?;
+    overlay.selected.push(
+        *app.world()
+            .get::<pragma_editor::core::SceneId>(target)
+            .ok_or("missing id")?,
+    );
     overlay.lines.push(OverlayLine::new(
         Vec3::ZERO,
         Vec3::X,

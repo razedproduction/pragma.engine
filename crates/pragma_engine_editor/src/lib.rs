@@ -9,7 +9,7 @@
 //!   the overlay's lines become the renderer's debug lines (over the scene or depth-tested), the
 //!   selection becomes **outlines** (`SelectionOutline`, the primary entity in its own group),
 //!   and picks go to the renderer's asynchronous pick (`RenderPicks`), answered a frame or two
-//!   later with the entity whose `Entity::to_bits` is the mesh instance's object;
+//!   later by mapping the mesh object back to its live scene id;
 //! - [`EditorUiModule`] (`"pragma.editor.ui"`) runs the editor's frame inside the UI frame, in
 //!   the order the editor library asks for: `handle_input` (shortcuts, the viewport's tools) →
 //!   `render_viewport` → the panels (`Editor::ui`), maps `Editor::VIEWPORT_TEXTURE` to the
@@ -66,6 +66,7 @@ use pragma_editor::core::{
     CameraView, Overlay, OverlayColor, PickPoll, PickTicket, ViewportError, ViewportHost,
     ViewportId, ViewportSize, ViewportTexture,
 };
+use pragma_editor::core::{SceneId, resolve};
 use pragma_engine_core::WindowRequests;
 use pragma_engine_core::pragma_runtime::prelude::{
     BuildCx, Dependency, FrameInput, Module, RuntimeError, StartCx, StopCx,
@@ -179,7 +180,8 @@ impl ViewportHosts {
 /// let mut hosts = ViewportHosts::default();
 /// let mut commands = SceneCommands::new(&IdSpace::new());
 /// let mut picks = RenderPicks::default();
-/// let mut host = RenderHost::new(&mut hosts, &mut commands, &mut picks);
+/// let world = pragma_editor::core::pragma_ecs::World::new();
+/// let mut host = RenderHost::new(&world, &mut hosts, &mut commands, &mut picks);
 /// let size = ViewportSize::new(320, 200);
 /// let texture = host.render(ViewportId::MAIN, size, &CameraView::default(), &Overlay::default())?;
 /// let ticket = host.request_pick(ViewportId::MAIN, 160, 100)?;
@@ -191,6 +193,7 @@ impl ViewportHosts {
 /// ```
 #[derive(Debug)]
 pub struct RenderHost<'a> {
+    world: &'a World,
     hosts: &'a mut ViewportHosts,
     commands: &'a mut SceneCommands,
     picks: &'a mut RenderPicks,
@@ -199,11 +202,13 @@ pub struct RenderHost<'a> {
 impl<'a> RenderHost<'a> {
     /// The host of this frame.
     pub fn new(
+        world: &'a World,
         hosts: &'a mut ViewportHosts,
         commands: &'a mut SceneCommands,
         picks: &'a mut RenderPicks,
     ) -> Self {
         Self {
+            world,
             hosts,
             commands,
             picks,
@@ -211,10 +216,12 @@ impl<'a> RenderHost<'a> {
     }
 
     /// The overlay's selection as outlines, sent when it changed.
-    fn outlines(&mut self, selected: &[Entity]) {
-        let mut others: Vec<u64> = selected.iter().map(|e| e.to_bits()).collect();
+    fn outlines(&mut self, selected: &[SceneId]) {
+        let object = |id: &SceneId| resolve(self.world, *id).ok().map(Entity::to_bits);
+        let mut ids = selected.iter();
         // The last one is the primary (the editor's overlay order).
-        let primary: Vec<u64> = others.pop().into_iter().collect();
+        let primary: Vec<u64> = ids.next_back().and_then(object).into_iter().collect();
+        let others: Vec<u64> = ids.filter_map(object).collect();
         let next = (primary, others);
         if self.hosts.outlined.as_ref() == Some(&next) {
             return;
@@ -350,9 +357,9 @@ impl ViewportHost for RenderHost<'_> {
         {
             PickState::Pending => PickPoll::Pending,
             PickState::Ready(object) => {
-                let entity = object.map(|o| Entity::from_bits(o.get()));
-                tracing::debug!(target: LOG_TARGET, "pick answered: {entity:?}");
-                PickPoll::Ready(entity)
+                let answer = pick_answer(self.world, object.map(|o| o.get()));
+                tracing::debug!(target: LOG_TARGET, "pick answered: {answer:?}");
+                answer
             }
             _ => PickPoll::Lost,
         }
@@ -498,7 +505,7 @@ fn editor_frame(im: &mut pragma_engine_ui::pragma_ui::prelude::Im<'_>, world: &m
         .unwrap_or_default();
     let editor: &mut Editor = &mut b.editor.0;
     {
-        let mut host = RenderHost::new(&mut b.hosts, b.assets.commands(), &mut b.picks);
+        let mut host = RenderHost::new(world, &mut b.hosts, b.assets.commands(), &mut b.picks);
         editor.handle_input(&input.events, im.ui(), world, &mut host, input.dt);
         if let Err(error) = editor.render_viewport(&mut host, world) {
             tracing::warn!(target: LOG_TARGET, "viewport: {error}");
@@ -639,5 +646,43 @@ pub fn runner_input(world: &mut World, input: &mut FrameInput) {
     }
     if let Some(slot) = world.resource_mut::<RunnerInput>() {
         *slot = state;
+    }
+}
+
+// A stale hit must not clear a newer selection like a background click would.
+fn pick_answer(world: &World, object: Option<u64>) -> PickPoll {
+    let Some(bits) = object else {
+        return PickPoll::Ready(None);
+    };
+    let entity = Entity::from_bits(bits);
+    match world.get::<SceneId>(entity).copied() {
+        Some(id) if resolve(world, id).ok() == Some(entity) => PickPoll::Ready(Some(id)),
+        _ => PickPoll::Lost,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pragma_editor::core::pragma_runtime::scene::assign_scene_ids;
+
+    #[test]
+    fn delayed_hit_does_not_follow_a_reused_scene_id() -> Result<(), Box<dyn std::error::Error>> {
+        let mut world = World::new();
+        let id = SceneId(97);
+        let old = world.spawn_bundle((id,))?;
+        assign_scene_ids(&mut world)?;
+        let hit = Some(old.to_bits());
+        assert_eq!(pick_answer(&world, hit), PickPoll::Ready(Some(id)));
+        world.despawn(old)?;
+        let new = world.spawn_bundle((id,))?;
+        assign_scene_ids(&mut world)?;
+        assert_eq!(pick_answer(&world, hit), PickPoll::Lost);
+        assert_eq!(pick_answer(&world, None), PickPoll::Ready(None));
+        assert_eq!(
+            pick_answer(&world, Some(new.to_bits())),
+            PickPoll::Ready(Some(id))
+        );
+        Ok(())
     }
 }

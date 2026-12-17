@@ -13,6 +13,7 @@ categories.workspace = true
 publish = false
 
 [dependencies]
+tracing.workspace = true
 pragma_engine_assets.workspace = true
 pragma_engine_core = { workspace = true }
 pragma_engine_input = { workspace = true }

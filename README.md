@@ -13,17 +13,31 @@ runtime, the components and the editor, shipped as two programs:
 It is the only repository that knows about all the components at once. Each component, the
 runtime and the editor stay libraries that never depend on this repository (DECISIONS #1).
 
-## Sandbox asset check
+## Editor projects and static models
 
-Run `cargo run -p sandbox -- --project PATH/BoxTextured.gltf --frames 150` with
-Khronos BoxTextured, BoxTextured0.bin and CesiumLogoFlat.png together in a directory.
-Replace the PNG with another RGB8 or RGBA8 file while the window runs. The sandbox
-reports the frame, version and CPU command preparation time. Add `--demo target/m1-demo`
-to record frames. Capture uses a fixed simulation clock and a bounded writer that can
-slow the session, so measure elapsed time separately.
+Run `cargo run -p pragma-editor -- --project ./project`. The directory defaults to
+`./project`. Drop a glTF file onto the window, use File → Import… or add
+`--import PATH/BoxTextured.gltf` at startup. The executor copies the model and its
+external buffers and PNGs into a new directory under `assets/`. A repeat import gets
+a numeric suffix. Check the log for failures. Editing or replacing the document
+during import can cancel insertion. The copied files remain in the project.
 
-This probe displays the first primitive with normals, UV0 and an external base color
-texture at a fixed pose. It does not import the full node hierarchy or persist handles.
+Use Create for cubes, spheres, planes and capsules. Size means side length for cubes
+and planes, radius for spheres and capsules. Half height controls the capsule segment.
+File → Save As writes the scene at the chosen path. Reopen it with the same project
+root. The inspector stores primitive settings and model paths with mesh and primitive
+indices. Moving the project as a unit preserves those references.
+
+For a reload check, import Khronos BoxTextured with BoxTextured0.bin and
+CesiumLogoFlat.png alongside it. Replace the **project copy** of the PNG with another
+RGB8 or RGBA8 file. The editor logs a new texture generation. Editing the copied
+glTF refreshes mesh and material data for existing references. Import again to
+change the hierarchy. A missing model or required map hides affected parts until
+the file returns. Embedded textures, data URIs, sparse accessors and skins are outside M1.
+
+The sandbox reads the original files directly. Run
+`cargo run -p sandbox -- --project PATH/BoxTextured.gltf --frames 150` to exercise the
+same node, material and mesh conversion without making an editor project.
 
 ## Status
 

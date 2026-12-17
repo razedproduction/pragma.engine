@@ -71,6 +71,7 @@ pub(crate) struct Sandbox {
     pub(crate) entities: usize,
     /// The scene starts again in this frame's `Update` (the panel's button).
     reset: bool,
+    tower_z: f32,
 }
 
 /// What the keys and the panels do to the sandbox.
@@ -208,16 +209,7 @@ impl Module for SandboxModule {
             .resource_mut::<UiPanels>()
             .ok_or_else(|| RuntimeError::custom("sandbox: the UI module is not built"))?
             .add("sandbox", panels::Panels::new(self.targets.take()));
-        cx.world()
-            .insert_resource(pragma_engine::pragma_ecs::Events::<
-                pragma_engine::assets::Ready,
-            >::new());
-        cx.world()
-            .insert_resource(pragma_engine::pragma_ecs::Events::<
-                pragma_engine::assets::assets::Completion,
-            >::new());
-        cx.world().insert_resource(ProjectTexture::default());
-        cx.add_system(Phase::Update, "project", project)?;
+        pragma_engine::models::register(cx.world())?;
         cx.add_system(Phase::Update, "controls", controls)?;
         cx.add_system_with(Phase::Update, "camera", camera, |order| {
             order.after("controls")
@@ -264,6 +256,12 @@ impl Module for SandboxModule {
             pause_at: self.pause_at,
             entities: 0,
             reset: false,
+            // Reserve the origin for the authored model, including after Reset.
+            tower_z: if world.resource::<ProjectPreview>().is_some() {
+                -5.0
+            } else {
+                0.0
+            },
         };
         world.spawn_bundle((
             SandboxCamera,
@@ -272,7 +270,7 @@ impl Module for SandboxModule {
         ))?;
         spawn_static(world, &palette)?;
         let mut spawned = Vec::new();
-        scene(&palette, |bundle| spawned.push(bundle));
+        scene(&palette, sandbox.tower_z, |bundle| spawned.push(bundle));
         for bundle in spawned {
             world.spawn_bundle(bundle)?;
         }
@@ -326,11 +324,14 @@ fn spawn_static(world: &mut World, palette: &Palette) -> Result<(), EcsError> {
     Ok(())
 }
 
+/// A model occupies the origin in project mode.
+pub(crate) struct ProjectPreview;
+
 /// One entity of the physics scene.
 type Body = (Resettable, Mesh3d, RigidBody, Collider, Transform);
 
 /// The physics scene: a tower of boxes, a block of boxes, balls and capsules, all falling.
-fn scene(palette: &Palette, mut spawn: impl FnMut(Body)) {
+fn scene(palette: &Palette, tower_z: f32, mut spawn: impl FnMut(Body)) {
     let body = |mesh: MeshId, material, collider: Collider, at: Vec3, rotation: Quat| {
         (
             Resettable,
@@ -350,7 +351,7 @@ fn scene(palette: &Palette, mut spawn: impl FnMut(Body)) {
             palette.cube,
             palette.box_material,
             collider,
-            Vec3::new(0.0, y, 0.0),
+            Vec3::new(0.0, y, tower_z),
             twist,
         ));
     }
@@ -548,7 +549,7 @@ fn reset(
         commands.despawn(entity)?;
     }
     let mut result = Ok(());
-    scene(&sandbox.palette, |bundle| {
+    scene(&sandbox.palette, sandbox.tower_z, |bundle| {
         if result.is_ok() {
             result = commands.spawn_bundle(bundle).map(|_| ());
         }
@@ -586,64 +587,5 @@ fn gizmos(mut draw: ResMut<DebugDraw>) -> Result<(), EcsError> {
         origin + DVec3::new(0.0, 0.0, 1.0),
         DebugColor::BLUE,
     );
-    Ok(())
-}
-
-#[derive(Default)]
-struct ProjectTexture(Option<pragma_engine::renderer::pragma_renderer::core::TextureId>);
-
-fn project(
-    mut events: pragma_engine::pragma_ecs::EventReader<pragma_engine::assets::Ready>,
-    mut state: ResMut<ProjectTexture>,
-    mut assets: ResMut<RenderAssets>,
-    mut commands: Commands,
-    time: Res<FrameTime>,
-) -> Result<(), EcsError> {
-    use pragma_engine::pragma_math::Vec2;
-    use pragma_engine::renderer::pragma_renderer::core::{ImageData, ImageFormat, MeshData};
-    for pragma_engine::assets::Ready(scene, image, event) in events.read() {
-        let start = std::time::Instant::now();
-        let Some(m) = scene.meshes.first().and_then(|x| x.first()) else {
-            continue;
-        };
-        let [w, h] = image.size;
-        let Ok(data) = ImageData::new(ImageFormat::Rgba8UnormSrgb, w, h, image.bytes.clone())
-        else {
-            continue;
-        };
-        let render = assets.commands();
-        if let Some(id) = state.0 {
-            render.replace_texture(id, data)
-        } else {
-            let vec3 = |&[x, y, z]: &[f32; 3]| Vec3::new(x, y, z);
-            let Ok(mesh) = MeshData::new(m.positions.iter().map(vec3).collect(), m.indices.clone())
-                .and_then(|a| a.with_normals(m.normals.iter().map(vec3).collect()))
-                .and_then(|a| a.with_uvs(m.uv.iter().map(|&[u, v]| Vec2::new(u, v)).collect()))
-            else {
-                continue;
-            };
-            let id = render.add_texture(data);
-            state.0 = Some(id);
-            let mesh = render.add_mesh(mesh);
-            let material = render.add_material(MaterialDesc {
-                base_color_texture: Some(id),
-                ..Default::default()
-            });
-            commands.spawn_bundle((
-                Mesh3d::new(mesh, material),
-                pose(Vec3::new(-2.0, 4.0, 0.0), Quat::IDENTITY),
-            ))?;
-        }
-        println!(
-            "project frame={} version={} upload_command={:?} at={:?}",
-            time.frame.get(),
-            event.generation(),
-            start.elapsed(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_millis()
-        );
-    }
     Ok(())
 }

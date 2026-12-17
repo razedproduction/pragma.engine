@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use pragma_engine::pragma_ecs::{Entity, World};
+use pragma_engine::pragma_ecs::World;
 use pragma_engine::pragma_math::{Quat, Vec3};
 use pragma_engine::pragma_platform::{
     ButtonState, LogicalSize, MouseButton as Button, PhysicalPosition, PlatformBackend,
@@ -31,6 +31,7 @@ use pragma_engine::prelude::*;
 use pragma_engine::ui::pragma_ui::core::geometry::Rect;
 use pragma_engine::ui::pragma_ui::prelude::{Im, Ui};
 use pragma_engine::ui::pragma_ui::widgets::dock::DockNode;
+use pragma_engine_editor::pragma_editor::core::{SceneId, resolve};
 use pragma_engine_editor::pragma_editor::panels::{hierarchy_rows, tabs};
 use pragma_engine_editor::pragma_editor::{Editor, EditorResource};
 
@@ -54,7 +55,7 @@ pub struct Inner {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Facts {
     /// The primary selected entity.
-    pub selected: Option<Entity>,
+    pub selected: Option<SceneId>,
     /// Undo steps.
     pub undo: usize,
     /// Redo steps.
@@ -135,7 +136,9 @@ fn record(inner: &mut Inner, ui: &Ui, world: &World) {
     for name in ["undo", "redo", "mode", "play", "step"] {
         put(name, center(ui, nodes.button(name)));
     }
-    let pos = |e: Entity| pragma_engine_editor::pragma_editor::world_transform(world, e);
+    let pos = |e: SceneId| {
+        pragma_engine_editor::pragma_editor::world_transform(world, resolve(world, e).ok()?)
+    };
     put(
         "crate",
         pos(scene.crate_box).and_then(|t| world_to_ui(ed, t.translation)),
@@ -219,7 +222,10 @@ fn record(inner: &mut Inner, ui: &Ui, world: &World) {
         selected: ed.selection.primary(),
         undo: ed.history.undo_len(),
         redo: ed.history.redo_len(),
-        ball: world.get::<Transform>(scene.ball).copied(),
+        ball: resolve(world, scene.ball)
+            .ok()
+            .and_then(|e| world.get::<Transform>(e))
+            .copied(),
         steps,
         viewport: (ed.viewport_size().width, ed.viewport_size().height),
         hierarchy_dock_tabs,

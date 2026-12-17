@@ -220,11 +220,39 @@ edited in the inspector, and every change can be undone; the log shows `tracing`
 
 ## E4 — Editing and debugging
 
+#### E4 merged dependency review (2026-12-17)
+
+- [Changes since 8589c54](https://github.com/razedproduction/pragma.engine/compare/8589c54...codex/e4-0c).
+  All four upstream PRs merged. Editor #6 moves from `722b506` to `8c2a6f5`
+  and Input #4 from `c4e791b` to `d2aa477`. No public API or feature changes.
+- Under decision #13, keep Runtime #8 `1b720d1` (Editor) and Platform #4
+  `bde02f6` (Input bridge). Both are ancestors of main. Runtime `5e14c46`
+  has the same tree. Platform `d46b0da` differs only in its lockfile and docs.
+  The Linux winit tree already uses ab_glyph 0.2.33 with owned_ttf_parser
+  0.25.3 as in Platform `6ce3194`. Only six git sources change in Cargo.lock.
+  Each of the 54 pragma_* packages and pragma-editor resolves once.
+- Windows passed fmt, strict all-target Clippy, all-feature workspace tests,
+  docs with warnings denied, workspace audit (warnings), Rust 1.89 all-target
+  tests and doctests, 120-frame clear, sandbox and editor runs, and release
+  demos (275 sandbox and 494 editor frames). Builds used the locked graph.
+  [PR #11 checks](https://github.com/razedproduction/pragma.engine/pull/11/checks)
+  cover Linux builds and real X11 and Wayland windows.
+- Local cargo-deny 0.20.2 reports only RUSTSEC-2026-0192 (unmaintained
+  ttf-parser 0.25.1), reproduced on `8589c54`. No suppression. When can
+  the Wayland dependency chain retire this parser?
+
+#### E4 pin review (2026-12-17)
+
+Range `d58dcce..HEAD` for this pin update. Pin runtime `1b720d1`, editor `722b506`, platform `bde02f6` and input `c4e791b` for E4.
+No public API change in this update. Windows locked workspace tests, strict Clippy and audit passed without overrides. All 54 pragma packages resolve once. Cargo deny still reports RUSTSEC-2026-0192.
+Linux and hosted CI pending. Recheck the revisions after upstream merges.
+
 - [ ] runtime, from M4: scenes in the text encoding, save and load (no prefabs or migrations
       yet); snapshots for the play mode (state restored on stop)
 - [ ] editor: add and remove components and entities, duplicate, reparent by drag and drop
-- [ ] `Mesh3d` in the inspector: asset handles that round-trip through the reflection's values
-      (renderer ids have none yet, DECISIONS #26)
+- [x] Inspector values for derived `Mesh3d` round-trip as `pragma.ModelPart` and
+      `pragma.Primitive`. Rebuild renderer ids after Open (DECISIONS #32, local integration
+      with component patches pending the permanent pins).
 - [ ] assets M1: a VFS over a directory, glTF meshes and PNG images, async loads with ids,
       hot reload notifications (runtime AS1)
 - [ ] runtime, from M4: `FrameInput` recording and replay; the editor's timeline to scrub
@@ -351,6 +379,62 @@ edited in the inspector, and every change can be undone; the log shows `tracing`
   the replaced PNG's upload command on frame 11, 255 ms after the write; 400 frames, none
   skipped, no faults, one render warning, 15 fps mean in debug with every debug layer.
   The pixel readback was not timed in this run. Native Linux and hosted CI unverified.
+
+### E4 import step 0c review (2026-12-17)
+
+- Range `59b6771..3834a59` after PR #10. Decision #31 changes
+  `RenderHost::new` to take the world first. Mesh objects keep entity bits.
+  Selection, outline groups and demo targets cross the boundary through scene ids.
+  Stale hits are lost even when the same scene id has a new entity.
+- Integration prerequisite: local Cargo patches from editor `2da622c` and runtime
+  `1b720d1` archives. Platform stayed at `6a4c6b8`. The checked-in editor
+  `9a28c17` and runtime `077aec1` lack these APIs. Re-pin after both merges
+  and rerun without patches before merging this branch.
+- Windows: fmt, strict all-target all-feature Clippy, workspace tests and doctests,
+  rustdoc, Rust 1.89 all-target tests and doctests, workspace audit (warnings).
+  Tests cover stale picks, selection after Stop and recorded timeline playback.
+  Release sandbox ran 120 frames. Two isolated release editor demos passed every
+  assertion over 497 frames each, including crate pick and hierarchy selection.
+- Gaps: an interrupted debug demo kept the crate selected at the hierarchy shot.
+  Why this happened remains open. No pixel comparison of the outline, Linux or
+  hosted CI verification. Cargo deny still reports RUSTSEC-2026-0192 (ttf-parser).
+  Recording scope and fixed-step tolerance remain as documented in #30.
+
+### E4 import step 3 review (2026-12-17)
+
+- Range `e83731c..52e5d50` on top of step 0c. Decision #32 replaces the
+  sandbox-only Project and Ready API with assets::copy_model, models::hierarchy
+  and models::Models. The editor adds --project and --import. ModelPart and
+  Primitive are scene data. Mesh3d stays transient. Project mode moves the
+  sandbox tower back five units to clear the model origin, including on Reset.
+- Integration used external Cargo patches for runtime `1b720d1`, editor
+  `50d9828` (includes step 2) and platform `bde02f6`. All 54 pragma_* package
+  names resolved once. Re-pin after the component merges and rerun unpatched.
+  Checked-in runtime `077aec1`, editor `9a28c17` and platform `6a4c6b8` lack
+  required APIs. The permanent lock diff only updates workspace dependency edges.
+- Windows passed fmt, strict all-target all-feature Clippy, workspace tests,
+  warning-denied rustdoc, Rust 1.89 all targets and doctests, and the workspace
+  audit (warnings, zero unsafe sites). Cargo deny failed on inherited
+  RUSTSEC-2026-0192 (ttf-parser via winit). No suppression. Linux and hosted CI
+  remain unverified.
+- ScriptedPlatform exercised file drop, nested PNG staging, rollback, a translated
+  parent with two parts, Save and Open with a fresh server, cube template undo
+  and redo, model and image disappearance and recovery, name conflicts and New
+  during import. The test drives the Create template through Instantiate.
+- Two isolated release editor demos passed all checks over 497 frames each.
+  One debug capture selected the ball but missed all three Step clicks after
+  Pause (95 steps before and after). Both release runs reached 98. Why did the
+  debug clicks fail? RingGrew warnings occurred during capture. Inspector labels
+  overlapped some fields in the debug shot. Check panel layout upstream.
+- Native runs included Box.glb, the ten-node chest (120 editor frames) and
+  Khronos BoxTextured (360 editor frames). Replacing the project PNG issued
+  replace_texture and editing the material delivered glTF generation 2.
+  No pixel comparison. Bare release sandbox ran 120 frames. A debug sandbox
+  chest run reported one render warning. After moving the tower the 17-frame
+  preview showed the whole chest with zero warnings. No latency guarantee.
+- Reload preserves authored hierarchy. Import again for structural changes.
+  Should the editor expose a document generation so unrelated edits can safely
+  coexist with an in-flight import? Mesh conversion still runs on the runner.
 
 ## Deferred
 
