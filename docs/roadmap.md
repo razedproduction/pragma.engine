@@ -220,6 +220,27 @@ edited in the inspector, and every change can be undone; the log shows `tracing`
 
 ## E4 — Editing and debugging
 
+#### E4 merged dependency review (2026-12-17)
+
+- [Changes since 8589c54](https://github.com/razedproduction/pragma.engine/compare/8589c54...codex/e4-0c).
+  All four upstream PRs merged. Editor #6 moves from `722b506` to `8c2a6f5`
+  and Input #4 from `c4e791b` to `d2aa477`. No public API or feature changes.
+- Under decision #13, keep Runtime #8 `1b720d1` (Editor) and Platform #4
+  `bde02f6` (Input bridge). Both are ancestors of main. Runtime `5e14c46`
+  has the same tree. Platform `d46b0da` differs only in its lockfile and docs.
+  The Linux winit tree already uses ab_glyph 0.2.33 with owned_ttf_parser
+  0.25.3 as in Platform `6ce3194`. Only six git sources change in Cargo.lock.
+  Each of the 54 pragma_* packages and pragma-editor resolves once.
+- Windows passed fmt, strict all-target Clippy, all-feature workspace tests,
+  docs with warnings denied, workspace audit (warnings), Rust 1.89 all-target
+  tests and doctests, 120-frame clear, sandbox and editor runs, and release
+  demos (275 sandbox and 494 editor frames). Builds used the locked graph.
+  [PR #11 checks](https://github.com/razedproduction/pragma.engine/pull/11/checks)
+  cover Linux builds and real X11 and Wayland windows.
+- Local cargo-deny 0.20.2 reports only RUSTSEC-2026-0192 (unmaintained
+  ttf-parser 0.25.1), reproduced on `8589c54`. No suppression. When can
+  the Wayland dependency chain retire this parser?
+
 #### E4 pin review (2026-12-17)
 
 Range `d58dcce..HEAD` for this pin update. Pin runtime `1b720d1`, editor `722b506`, platform `bde02f6` and input `c4e791b` for E4.

@@ -1823,7 +1823,7 @@ dependencies = [
 [[package]]
 name = "pragma_editor"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-editor?rev=722b506c47b53534ee5fa5cfff0eb37c7d82f316#722b506c47b53534ee5fa5cfff0eb37c7d82f316"
+source = "git+https://github.com/razedproduction/pragma.component-editor?rev=8c2a6f5b2a3aed737fed0a8f16969d6745c07c6d#8c2a6f5b2a3aed737fed0a8f16969d6745c07c6d"
 dependencies = [
  "pragma_editor_core",
  "pragma_editor_panels",
@@ -1835,7 +1835,7 @@ dependencies = [
 [[package]]
 name = "pragma_editor_core"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-editor?rev=722b506c47b53534ee5fa5cfff0eb37c7d82f316#722b506c47b53534ee5fa5cfff0eb37c7d82f316"
+source = "git+https://github.com/razedproduction/pragma.component-editor?rev=8c2a6f5b2a3aed737fed0a8f16969d6745c07c6d#8c2a6f5b2a3aed737fed0a8f16969d6745c07c6d"
 dependencies = [
  "pragma_ecs",
  "pragma_math",
@@ -1848,7 +1848,7 @@ dependencies = [
 [[package]]
 name = "pragma_editor_panels"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-editor?rev=722b506c47b53534ee5fa5cfff0eb37c7d82f316#722b506c47b53534ee5fa5cfff0eb37c7d82f316"
+source = "git+https://github.com/razedproduction/pragma.component-editor?rev=8c2a6f5b2a3aed737fed0a8f16969d6745c07c6d#8c2a6f5b2a3aed737fed0a8f16969d6745c07c6d"
 dependencies = [
  "pragma_editor_core",
  "pragma_ui",
@@ -1961,7 +1961,7 @@ dependencies = [
 [[package]]
 name = "pragma_input"
 version = "0.1.0"
-source = "git+https://github.com/razedproduction/pragma.component-input?rev=c4e791b98c91d1708d93e8ea9c45d86bc5de68e1#c4e791b98c91d1708d93e8ea9c45d86bc5de68e1"
+source = "git+https://github.com/razedproduction/pragma.component-input?rev=d2aa4778029602f9118aa30617248d6b7adef61f#d2aa4778029602f9118aa30617248d6b7adef61f"
 dependencies = [
  "pragma_input_core",
 ]
@@ -1969,12 +1969,12 @@ dependencies = [
 [[package]]
 name = "pragma_input_core"
 version = "0.1.0"
-source = "git+https://github.com/razedproduction/pragma.component-input?rev=c4e791b98c91d1708d93e8ea9c45d86bc5de68e1#c4e791b98c91d1708d93e8ea9c45d86bc5de68e1"
+source = "git+https://github.com/razedproduction/pragma.component-input?rev=d2aa4778029602f9118aa30617248d6b7adef61f#d2aa4778029602f9118aa30617248d6b7adef61f"
 
 [[package]]
 name = "pragma_input_platform"
 version = "0.1.0"
-source = "git+https://github.com/razedproduction/pragma.component-input?rev=c4e791b98c91d1708d93e8ea9c45d86bc5de68e1#c4e791b98c91d1708d93e8ea9c45d86bc5de68e1"
+source = "git+https://github.com/razedproduction/pragma.component-input?rev=d2aa4778029602f9118aa30617248d6b7adef61f#d2aa4778029602f9118aa30617248d6b7adef61f"
 dependencies = [
  "pragma_input_core",
  "pragma_platform_core",

@@ -6,7 +6,8 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 
 ### Changed
 
-- Pin runtime `1b720d1`, editor `722b506`, platform `bde02f6` and input `c4e791b` for E4.
+- Update E4 to merged Editor `8c2a6f5` and Input `d2aa477`, retaining their Runtime
+  `1b720d1` and Platform `bde02f6` pins.
 
 - The sandbox now renders the selected glTF hierarchy with optional base color maps.
   The shared `pragma_engine::models::Models` replaces the single-part
