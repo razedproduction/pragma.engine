@@ -490,6 +490,27 @@ Linux and hosted CI pending. Recheck the revisions after upstream merges.
   editor chain can share published revisions. The test uses an offscreen
   surface. It does not add character playback to the editor.
 
+### Choreia M4 review (2026-12-18)
+
+- From the accepted GPU snapshot `ae1b72a` to local `codex/choreia-m4`
+  (#38). Changes stay in the local test workspace, its eight reviewed
+  frames and documentation. No application API, lockfile or pin changes.
+- [x] Checked the packed clips and mirrored stride on the GPU. Transferred
+  a marked contact between different proportions under a frame budget.
+  The root moved 0.5 m during the hold. Peak slip was below 1 µm.
+  [Commands, measurements and frames](../tests/choreia/README.md#m4-review).
+- Five headless tests and one doc test passed on Rust 1.99 and 1.89.
+  All eight character tests passed with Renderer `8a0d112` on Vulkan,
+  GTX 650. Reviewed all eight M4 frames. All 26 PNGs reproduced exactly.
+  The GPU reference had zero pixels outside tolerance in all five modes.
+  Local fmt, strict Clippy, docs and cargo-deny passed.
+- The main workspace passed fmt, strict Clippy, tests, docs, 1.89
+  all-target and doc tests, audit and the three 120-frame smoke runs.
+  The sandbox and editor release demos ended with zero faults. Their
+  four and two render warnings respectively were upload ring growth.
+  Main cargo-deny still reports RUSTSEC-2026-0192. Application integration
+  awaits common pins. Renderer `0c6a5d8` still lacks GPU skinning.
+
 ## Deferred
 
 Not needed for the editor and kept in the components' own order: runtime M2 (supervisor beyond

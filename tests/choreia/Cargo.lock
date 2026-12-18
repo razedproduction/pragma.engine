@@ -1007,7 +1007,7 @@ dependencies = [
 
 [[package]]
 name = "pragma_animation"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "pragma_animation_clip",
  "pragma_animation_core",
@@ -1019,14 +1019,14 @@ dependencies = [
 
 [[package]]
 name = "pragma_animation_clip"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "pragma_animation_core",
 ]
 
 [[package]]
 name = "pragma_animation_core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "pragma_core",
  "pragma_math",
@@ -1035,21 +1035,21 @@ dependencies = [
 
 [[package]]
 name = "pragma_animation_ik"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "pragma_animation_core",
 ]
 
 [[package]]
 name = "pragma_animation_matching"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "pragma_animation_core",
 ]
 
 [[package]]
 name = "pragma_animation_network"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "pragma_animation_clip",
  "pragma_animation_core",
@@ -1060,9 +1060,11 @@ dependencies = [
 
 [[package]]
 name = "pragma_animation_retarget"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
+ "pragma_animation_clip",
  "pragma_animation_core",
+ "pragma_animation_ik",
 ]
 
 [[package]]

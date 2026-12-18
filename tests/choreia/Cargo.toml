@@ -8,7 +8,7 @@ png = "0.18"
 pragma_engine_physics = { version = "=0.0.1", path = "../../crates/pragma_engine_physics" }
 pragma_engine_assets = { version = "=0.0.1", path = "../../crates/pragma_engine_assets" }
 pragma_engine_core = { version = "=0.0.1", path = "../../crates/pragma_engine_core" }
-pragma_animation = { version = "=0.3.0", path = "../../../pragma.component-animation/crates/pragma_animation" }
+pragma_animation = { version = "=0.4.0", path = "../../../pragma.component-animation/crates/pragma_animation" }
 
 [patch."https://github.com/razedproduction/pragma.component-assets"]
 pragma_assets = { path = "../../../pragma.component-assets/crates/pragma_assets" }

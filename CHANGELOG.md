@@ -6,6 +6,10 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 
 ### Added
 
+- Choreia M4 in the [courier test](tests/choreia/README.md). Mirror the
+  compressed stride and transfer a marked plant from a shorter leg to
+  the skinned courier. Compare the world anchor through lift-off.
+
 - Choreia M1–M3 in the local GPU test workspace (#37). The courier scene
   uses the Assets loader, runtime transforms, Physis and a sibling renderer.
   See [the frames and reproduction steps](tests/choreia/README.md).

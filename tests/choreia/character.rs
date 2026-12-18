@@ -1,4 +1,4 @@
-//! Choreia M1 through M3 through the engine's Assets adapter and the runtime transform.
+//! Choreia M1 through M4 through the engine's Assets adapter and the runtime transform.
 #![forbid(unsafe_code)]
 
 use pragma_animation::{

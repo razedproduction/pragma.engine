@@ -422,3 +422,171 @@ fn gpu_matches_reference() -> ResultOf<()> {
     }
     Ok(())
 }
+
+fn courier_rig(s: &Skeleton) -> ResultOf<Rig> {
+    use Role::*;
+    use Side::*;
+    let roles = [
+        Root,
+        Pelvis,
+        Thigh(Left),
+        Shin(Left),
+        Foot(Left),
+        Thigh(Right),
+        Shin(Right),
+        Foot(Right),
+        Spine(0),
+        UpperArm(Left),
+        UpperArm(Right),
+    ];
+    let partners = [0, 1, 5, 6, 7, 2, 3, 4, 8, 10, 9];
+    let mut rows = vec![];
+    for (node, role) in roles.into_iter().enumerate() {
+        let other = partners[node];
+        rows.push(Mapping {
+            role,
+            joint: s.joint(node)?.ok_or("courier joint")?,
+            limit: std::f32::consts::PI,
+            mirror: (node != other).then_some(roles[other]),
+        });
+    }
+    Ok(Rig::new(s, &rows, Lateral::Z)?)
+}
+
+fn transfer_frames(mut gpu: Option<&mut Stage>) -> ResultOf<()> {
+    use Role::*;
+    use Side::*;
+    use pragma_animation::{
+        network::{Budget, Lod, LodPlayer, LodScratch, Request},
+        retarget::*,
+    };
+    let (scene, s) = fixture()?;
+    if let Some(stage) = gpu.as_mut() {
+        stage.setup(&scene)?;
+    }
+    let target = courier_rig(&s)?;
+    let mut palette = Palette::new(&s)?;
+    let mut actor = EntityTransform::IDENTITY;
+    let mut capture = |name: &str, actor: &EntityTransform, pose: &Pose| -> ResultOf<Vec3> {
+        let matrices = palette.evaluate(pose)?;
+        if let Some(stage) = gpu.as_mut() {
+            stage.shot(name, actor, matrices)?;
+        }
+        Ok(actor.transform_point3(matrices[0].transform_point3(Vec3::new(0., 0., 0.28))))
+    };
+    let tips = [
+        Endpoint {
+            joint: 9,
+            offset: Vec3::X * 0.4,
+        },
+        Endpoint {
+            joint: 10,
+            offset: Vec3::X * 0.4,
+        },
+    ];
+    let (walk, stats) = clip(&s, &scene.animations[0], true)?.compress(&tips, 0.001)?;
+    println!("walk {stats:?}");
+    assert!(stats.after < stats.before && stats.measured <= stats.bound && stats.bound <= 0.001);
+    let mut out = Pose::new(&s, 0)?;
+    walk.sample_pose(0., 0.25, &mut out)?;
+    advance(&mut actor, &out);
+    let a = capture("m4-walk", &actor, &out)?;
+    target.mirror(&mut out)?;
+    let b = capture("m4-mirror", &actor, &out)?;
+    assert!(a.x > actor.translation.x + 0.5 && b.x < actor.translation.x - 0.5);
+    assert!((a.z - b.z).abs() < 1e-5);
+
+    // The source has a 0.85 m thigh and a 0.65 m shin. Only the destination
+    // has a mesh. Its two one-metre links still use the original inverse binds.
+    let mut nodes = Vec::new();
+    for (i, node) in scene.nodes.iter().take(11).enumerate() {
+        let mut v = Vec3::from_array(node.trs.as_ref().ok_or("TRS")?.translation);
+        match i {
+            1 => v.y = 1.5,
+            3 | 6 => v.y = -0.85,
+            4 | 7 => v.y = -0.65,
+            _ => (),
+        }
+        nodes.push(Node {
+            local: Local::Trs(Transform::from_translation(v)),
+            children: &node.children,
+        });
+    }
+    let short = Skeleton::import(&nodes, &[4, 7, 9, 10], &[Affine3::IDENTITY; 4])?;
+    let leg = [Thigh(Left), Shin(Left), Foot(Left)];
+    let transfer = Retarget::new(&courier_rig(&short)?, &target, &leg)?;
+    assert!((transfer.stride() - 4. / 3.).abs() < 1e-6);
+    let (plant, stats) = clip(&short, &scene.animations[2], true)?.compress(&tips, 0.001)?;
+    println!("plant {stats:?}");
+    assert!(stats.after < stats.before && stats.bound <= 0.001);
+    let stance = Stance::new(&plant, 1, 10, 11)?;
+    let main = NetworkDef::compile(include_str!("contact.json"), &short, vec![plant.clone()])?;
+    let cheap = NetworkDef::compile(
+        r#"{"version":1,"expressions":[{"Const":{"Float":1}}],
+        "nodes":[{"Clip":{"clip":0,"rate":0}}],"root":0}"#,
+        &short,
+        vec![plant],
+    )?;
+    let mut player = LodPlayer::new(&main, &cheap)?;
+    let mut scratch = LodScratch::new(&main, &cheap)?;
+    let mut budget = Budget::new(2, [8, 5, 3, 1, 0])?;
+    let request = |id| Request {
+        id,
+        distance: id as u32,
+        importance: 0,
+        requested: Lod::Full,
+        granted: Lod::Full,
+    };
+    let mut rows = [request(1), request(2)];
+    let terrain = Terrain(PhysicsWorld::new());
+    let mut source = Pose::new(&short, 0)?;
+    actor = EntityTransform::IDENTITY;
+    let anchor = Vec3::new(7. / 12., 0., 0.28);
+    let hold = [Contact {
+        chain: leg,
+        point: anchor,
+        pole: Vec3::X,
+        rotation: Some(Quat::IDENTITY),
+    }];
+    for tick in 1..=6 {
+        let report = budget.plan(&mut rows, 11)?;
+        assert_eq!(
+            (report.spent, report.degraded, rows[1].granted),
+            (11, 1, Lod::Plain)
+        );
+        source.copy_from(player.step(rows[1].granted, 0.125, &mut scratch, &terrain)?)?;
+        let active = stance.active(tick as f32 * 0.125)?;
+        if active {
+            // Leave room for the planted leg to flex as the hip passes the anchor.
+            let mut hip = source.get(1)?;
+            hip.translation.y -= 0.02;
+            source.set(1, hip)?;
+        }
+        let end = actor.translation + source.motion().translation * transfer.stride();
+        let world = Isometry3::from_rotation_translation(actor.rotation, end);
+        let residual =
+            transfer.apply(&source, &mut out, world, if active { &hold } else { &[] })?;
+        advance(&mut actor, &out);
+        assert!(residual < 1e-5 && (actor.translation.x - tick as f32 / 6.).abs() < 1e-5);
+        let foot = capture(&format!("m4-transfer-{tick}"), &actor, &out)?;
+        println!("tick {tick} sole {foot:?} residual {residual}");
+        if active {
+            assert!(foot.abs_diff_eq(anchor, 1e-5));
+        }
+        if tick == 6 {
+            assert!(foot.y > 0.24 && (foot.x - 1.).abs() < 0.0001);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn short_stride_and_world_contact() -> ResultOf<()> {
+    transfer_frames(None)
+}
+
+#[test]
+#[ignore = "requires a Vulkan or D3D12 adapter"]
+fn retargeted_courier() -> ResultOf<()> {
+    transfer_frames(Some(&mut Stage::new()?))
+}
