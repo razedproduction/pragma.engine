@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "parameters": [{"Float":0}],
+  "expressions": [
+    {"Input":0}, {"Const":{"Float":1}}, {"Const":{"Float":0}}, {"Greater":[0,2]}
+  ],
+  "groups":[{"leader":0,"rate":1,"track":1}],
+  "nodes":[
+    {"Sync":{"clip":0,"group":0}},
+    {"Sync":{"clip":1,"group":0}},
+    {"Space1":[0,[[0,0],[1,1]]]},
+    {"Machine":{"initial":0,"states":[0,2],"transitions":[
+      {"from":0,"to":1,"when":3,"marker":[0,1,10],"duration":{"Events":[0,1]}}
+    ]}}
+  ],
+  "root":3
+}

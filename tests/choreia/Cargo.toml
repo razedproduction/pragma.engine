@@ -1,0 +1,36 @@
+# Local integration until the component revisions can be pinned.
+[workspace]
+resolver = "3"
+
+[workspace.dependencies]
+pragma_renderer = { version = "=0.0.1", path = "../../../pragma.component-renderer/crates/pragma_renderer", default-features = false, features = ["3d"] }
+png = "0.18"
+pragma_engine_physics = { version = "=0.0.1", path = "../../crates/pragma_engine_physics" }
+pragma_engine_assets = { version = "=0.0.1", path = "../../crates/pragma_engine_assets" }
+pragma_engine_core = { version = "=0.0.1", path = "../../crates/pragma_engine_core" }
+pragma_animation = { version = "=0.3.0", path = "../../../pragma.component-animation/crates/pragma_animation" }
+
+[patch."https://github.com/razedproduction/pragma.component-assets"]
+pragma_assets = { path = "../../../pragma.component-assets/crates/pragma_assets" }
+
+[package]
+name = "choreia_integration"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+license = "MIT"
+
+[dependencies]
+pragma_renderer.workspace = true
+pragma_engine_assets.workspace = true
+pragma_animation.workspace = true
+
+[dev-dependencies]
+pragma_engine_core.workspace = true
+png.workspace = true
+pragma_engine_physics.workspace = true
+
+[[test]]
+name = "character"
+path = "character.rs"

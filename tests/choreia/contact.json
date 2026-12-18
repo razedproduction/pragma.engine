@@ -1,0 +1,11 @@
+{
+  "version":1,
+  "expressions":[{"Const":{"Float":1}},{"Const":{"Vector":[1,0,0]}}],
+  "nodes":[
+    {"Clip":{"clip":0,"rate":0}},
+    {"IK":[0,{"Feet":{"pelvis":1,"range":0.5,"travel":0.25,
+      "legs":[{"joints":[2,5,9],"pole":1,"contact":[0,1,10,11]}]
+    }}]}
+  ],
+  "root":1
+}

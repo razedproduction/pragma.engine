@@ -456,6 +456,40 @@ Linux and hosted CI pending. Recheck the revisions after upstream merges.
   reopening across OS processes and rendered material fidelity remain
   unverified. Distinct handles alone do not prove texture correctness.
 
+### Choreia M3 headless review (2026-12-18)
+
+- Range from the M2 test workspace on `4b19c93` to M3 (#36). No assembly API,
+  application pin or unsafe budget changes. The test uses the sibling
+  Animation 0.3.0 and Assets working trees.
+- Run `cargo test --locked --manifest-path tests/choreia/Cargo.toml`.
+  All three tests passed on 1.99 and 1.89. The new one loads `leg.gltf`
+  through Assets, drives `placement.json` and casts into Physis at `3ac070a`.
+  The ankle stayed on the collider at (0.25, −0.15, 0) m while the entity
+  moved to x = 0.5 m. The next contact reached x = 1.25 m after lift-off.
+- Windows checks passed for fmt, Clippy, workspace tests and docs, 1.89
+  all-target and doc tests, audit and the 120-frame clear, sandbox and
+  editor runs. The test workspace passed cargo-deny. The main graph still
+  reports unmaintained `ttf-parser` 0.25.1 (RUSTSEC-2026-0192).
+- The follow-up below covers the visual check with a local renderer.
+
+### Choreia M1–M3 GPU review (2026-12-18)
+
+- From the local M3 tests on `4b19c93` to #37 on `codex/e4-scene-lifecycle`.
+  [Reproduction and frames](../tests/choreia/README.md). Only the integration
+  workspace uses Renderer `8a0d112` over E4. The application still pins
+  `0c6a5d8`. No application API, workspace lockfile or unsafe budget changes.
+- [x] Inspected the walk, run, half blend and entity displacement on a skinned mesh.
+- [x] Inspected the marker transition, loop boundary and subsequent stride.
+- [x] Inspected a planted sole against the Physis deck as the actor moved, then lift-off.
+- All six character tests passed on Windows with Vulkan. The local workspace
+  passed fmt, Clippy, docs, doctests, 1.89 headless tests and cargo-deny.
+  The main workspace passed fmt, Clippy, tests, docs, 1.89 all targets and
+  doctests, audit and the 120-frame clear, sandbox and editor smoke runs.
+  Main cargo-deny still flags `ttf-parser` 0.25.1 (RUSTSEC-2026-0192).
+- Keep application integration open until the components and the UI and
+  editor chain can share published revisions. The test uses an offscreen
+  surface. It does not add character playback to the editor.
+
 ## Deferred
 
 Not needed for the editor and kept in the components' own order: runtime M2 (supervisor beyond

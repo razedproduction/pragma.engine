@@ -4,6 +4,25 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 
 ## [Unreleased]
 
+### Added
+
+- Choreia M1–M3 in the local GPU test workspace (#37). The courier scene
+  uses the Assets loader, runtime transforms, Physis and a sibling renderer.
+  See [the frames and reproduction steps](tests/choreia/README.md).
+
+- Choreia M3 in `tests/choreia` (#36). A ray against a Physis collider
+  supplies the contact. The test checks the planted foot in world space
+  through root motion, lift-off and the next step.
+
+- Choreia M2 in `tests/choreia` (#35). A clip marker starts the transition
+  from walk to a synchronized blend. The test checks the runtime transform
+  and joint palette through the loop boundary.
+
+- A headless character test in `tests/choreia` (#34). It loads a skinned mesh and two clips
+  through Assets, blends their poses and moves a runtime entity by the extracted displacement.
+  With the two sibling checkouts in place, run
+  `cargo test --locked --manifest-path tests/choreia/Cargo.toml`.
+
 ### Changed
 
 - Update E4 to merged Editor `8c2a6f5` and Input `d2aa477`, retaining their Runtime
