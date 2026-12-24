@@ -65,7 +65,7 @@ pragma.engine (this repository)   pragma-editor, pragma-player, sandbox, example
   ├─ pragma.component-runtime      App, modules, frame loop, transforms, scenes, supervisor
   ├─ components                    platform, input, assets, renderer, physics, audio, ui, math,
   │                                animation (Choreia), ai
-  ├─ pragma.component-rhi          GPU abstraction over wgpu (Vulkan, D3D12)
+  ├─ pragma.component-rhi          GPU abstraction: native Vulkan 1.2, a null device for tests
   ├─ pragma.component-ecs          World, queries, systems, schedules
   └─ pragma.core                   thread pool, frame graph, async tasks
 plugins                            Soma (pragma.plugins-characters), Kinesis (pragma.plugins-vehicles),
@@ -81,7 +81,12 @@ plugins                            Soma (pragma.plugins-characters), Kinesis (pr
 
 ```bash
 cargo test --workspace --all-features
+cargo run --release -p pragma-editor
+cargo run --release -p sandbox -- --size 1920x1080   # --help lists the options of both
 ```
+
+The programs need a Vulkan 1.2 driver: the GPU is reached through native Vulkan only, without
+wgpu and without Direct3D (DECISIONS #39). Tests and headless runs use the null device.
 
 The toolchain is pinned in `rust-toolchain.toml` (1.99.0); the minimum supported Rust version is
 1.89: the siblings' 1.88 plus what Physis's dependencies need (DECISIONS #19). See [CONTRIBUTING.md](CONTRIBUTING.md) for the full check list.
@@ -94,7 +99,7 @@ dependencies of the windowing stack enter the tree, through pragma.component-pla
 
 ## Platforms
 
-Windows and Linux (x86_64).
+Windows and Linux (x86_64), with Vulkan 1.2. The reference machine is a GTX 650 with Windows 10.
 
 ## License
 

@@ -436,6 +436,196 @@ Linux and hosted CI pending. Recheck the revisions after upstream merges.
   Should the editor expose a document generation so unrelated edits can safely
   coexist with an in-flight import? Mesh conversion still runs on the runner.
 
+### The engine on native Vulkan (review record, 2026-12-24)
+
+Branch `codex/engine-native-renderer` from `main` (`d156a98`), DECISIONS #39 and #40. Range:
+`d156a98..codex/engine-native-renderer`, PR #13.
+
+**What it does**
+
+- Pins: rhi `9deafd4`, renderer `fc9af58`, ui `5af9723`, editor `09c9f8d` (the merge of editor
+  PR #8). Math, runtime, platform and input stay. One revision of each.
+- `RenderModule` and the `clear` example open windows with `Provider::Native`. Headless runs keep
+  the null provider.
+- A lost device is recovered inside the frame, with a bound of five tries.
+- Fixed on the way, wrong on `main` too: what was recorded while the window was minimized (meshes,
+  textures, objects, UI pages) never reached the renderer. The app kept running and overwrote each
+  frame that was not drawn.
+- While the window is out of sight, nothing of the world and the UI is recorded (DECISIONS #41,
+  from the coordinator's review of `7cb150c`). Each frame added to a list that nobody read: for a
+  covered window on `main` too, for a minimized one since the fix above. Reproduced: a sandbox
+  covered for 27 s without vsync grew from 217 MB to 4.3 GB. Now it stays at 213.5 MB, the editor
+  at 208.8 MB.
+- `--size` and `--lose-device` in both programs, `tools/validated.py`, `[graph]` in `layers.toml`.
+
+**API impact.** `RenderModuleError` (non-exhaustive) gains `Provider` and `DeviceLost`,
+`RenderStats` gains `recoveries`, `RenderConfig` gains `with_device_loss_at` and `device_loss_at`.
+Nothing is removed. A machine without a Vulkan 1.2 driver now fails at the start with a typed
+error; on `main` it could run on Direct3D 12.
+
+**Behaviour that changed without a compile error** (renderer `0c6a5d8..fc9af58`, rhi, ui)
+
+- `Instance::new` still compiles and lists no native adapter: a call left behind ends in
+  `NoAdapter`. None is left here.
+- Objects smaller than one pixel are not drawn (`CullSettings::min_screen_size`), and each view
+  culls by its own frustum. The counters of draws, instances and triangles add up what the views
+  draw, so a captured run (with its mirror) shows about twice the numbers of a plain one.
+- Of two surfaces at the same depth the last one drawn wins. It shows in single pixels of collider
+  lines that lie on a face.
+- A pick is answered a frame sooner. Many picks at once may wait for later frames, and picks under
+  way when the device is lost are asked again.
+- Removing a light or a camera no longer frees the id of a mesh instance.
+- The surface takes the window's own size, and a resize may cost a skipped frame
+  (`SkipReason::Resized`). `SkipReason::WindowGone` is new.
+- Pipelines compile in the background (`pipeline_skips`, `pipeline_fallbacks`), devices with limits
+  below the WebGPU defaults are accepted (`LimitsReduced`), and hashes of captures differ.
+- The UI bridge must not be invalidated after a recovery: the renderer keeps its pages.
+
+**Checks** (Linux, lavapipe, Rust 1.99.0)
+
+- Format, Clippy, rustdoc, 80 tests and doctests, Rust 1.89 all targets and doctests, the audit and
+  cargo-deny pass. The task named 1.88: the workspace asks for 1.89 since E1, for the dependencies
+  of physics (#19), and 1.88 refuses it, on `main` too.
+- New tests on the null device: the order of present modes, recovery inside the frame, a device that
+  stays lost, a driver that returns later, an outdated and a zero-sized surface, recording while
+  suspended (renderer and UI). With the behaviour taken out, the tests of the recovery in the frame,
+  of the lasting loss and of the suspended recording fail.
+- A window out of sight, suspended with both policies, covered and without a size: with a moving
+  object and a moving camera 300 frames record nothing, and the first frame drawn again sends as
+  much after 300 as after 5. The object is at its last place, one despawned meanwhile (with its
+  mesh) is gone, one spawned is there. Picks wait no longer than their tickets. Each part taken out
+  fails its test.
+- `clear`, sandbox and editor on X11 (Xvfb) and Wayland (headless weston), with a device lost in
+  frame 60, and both scripted sessions on both, also at 1920×1080 on X11: no message of the
+  validation layer with synchronization validation, no fault.
+- By synthetic input on X11 with a window manager, validated: a resize, twenty resizes in a second,
+  minimize and restore, four times, covered by another window and uncovered, Alt+F4. On `7cb150c`
+  also a pick and a pick on nothing in the viewport and typing in the inspector.
+- Pictures of the sessions against `main`, times masked. Sandbox: at most 14 pixels of a frame
+  differ, those of collider lines lying on faces. Editor: at most 48 pixels by 1/255 in the
+  sampled frames, except three frames in which the inspector appears one frame sooner, with the pick.
+  A session that loses its device in the middle gives the same pictures as one that does not, and
+  so do the sessions before and after #41. Two runs may also differ by one frame at a resize: the X
+  server chooses when to deliver it.
+- Frame times at 1920×1080 on lavapipe (4 cores), mean of the real time, two runs each of 110
+  frames, at `7cb150c`. All layers: 44.8 and 44.2 ms on `main`, 43.9 and 44.5 ms here. No layers: 32.2 and 34.1 ms
+  on `main`, 31.7 and 31.6 ms here. The same within the spread. The frame that recovers takes about
+  0.5 s.
+- `Cargo.lock` holds no wgpu. naga 30.0.1 comes from `pragma_rhi` and `pragma_rhi_vk`, which check
+  SPIR-V with it whatever the provider.
+
+**On Windows 10 with a GTX 650** (driver 475.14, `6bacde4` against `main` `d156a98`, 2026-12-25;
+release without LTO)
+
+- Both scripted sessions at 1920×1080: 0 faults, every check of the editor's session passed.
+- With the validation layer, synchronization validation and a device lost in frame 100: no message,
+  one recovery in each program. The sandbox's longest frame took 394 ms.
+- Frame times of the sandbox at 1920×1080, mean of the real time, two runs each of 540 frames. All
+  layers: 4.15 and 3.74 ms on `main`, 3.54 and 3.50 ms here. No layers: 2.74 and 2.71 ms on `main`,
+  2.17 and 2.22 ms here.
+- Private memory: constant over 8 s minimized, sandbox and editor. After 200 resizes in a row and
+  4 s of rest the sandbox holds 120 MB, 408 MB on `main`; it does not grow from one 40 to the next.
+- Pictures against `main`: single pixels of lines that lie on faces or on the ground, besides the
+  measured times and the log.
+- By hand, by the owner, with the list below: in order, except for the black area under Gaps.
+- The first run of the new workflow on GitHub (PR #13): every job passed.
+
+**Gaps**
+
+- The hosted Windows runners have no Vulkan driver, so CI no longer opens a window on Win32.
+- While the border of a window is held on Windows, no frame runs: the area it grows by is black and
+  the old picture stands shifted until the button is let go. From the code: the system's own loop
+  runs inside winit's `pump_app_events`, and the platform revision is the same on `main`; `main`
+  was not looked at for it. The change belongs to pragma.component-platform first, then to the runner.
+- The real loss of a device (a driver reset) was not seen, only `simulate_device_loss`. The known
+  renderer bug (UI page commands lost when the device dies during their upload) was not met.
+- A lost window surface under a living window is not replaced. Nothing here could produce one.
+- Found and left to their owners, the same on `main`: the inspector's section headers overlap the
+  rows above them, and Enter in the inspector's name field does not rename the entity (select the
+  crate, click the upper name field, type, press Enter: the hierarchy keeps `Crate`, history 0).
+
+**Open questions, with proposals**
+
+- What should the programs do when recovery gives up? Now the window stands still with a fault
+  each frame. Proposal: the editor saves the scene to a side file and ends with the error, the
+  sandbox ends at once.
+- Should the module replace a lost surface? Proposal: yes, from the handles of `MainWindow`, once
+  the renderer reports `WindowGone` for a window that is still open.
+- A covered window that is not minimized runs frames as fast as it can, because nothing waits for a
+  present (also on `main`). Proposal: the runner sleeps in the platform for it as it does for a
+  minimized one, but shorter, so that the simulation keeps its pace.
+- `render` returns a new report each frame, which allocates (also on `main`). Proposal: use the
+  renderer's `render_into` with a kept report, as a separate change.
+- The programs exit with success after module faults, so CI reads their last line. Proposal: exit
+  with a failure when a `--frames` or `--demo` run had faults.
+- The present mode is not chosen again if a recovery lands on another adapter. Proposal: leave it
+  until a machine with two adapters shows a need.
+
+**On a Windows PC with a GTX 650** (PowerShell, in a clone of this repository, with Python 3 and,
+for step 4, the Vulkan SDK). The runs and the list take about ten minutes; the two builds come first
+and need nobody. The total of 20 minutes depends on them and was not measured on that machine.
+
+1. Build both without LTO. `main` has no `--size`, so its two window sizes are edited:
+
+   ```powershell
+   git fetch origin
+   git worktree add --detach ..\engine-main origin/main
+   git worktree add --detach ..\engine-native origin/codex/engine-native-renderer
+   $env:CARGO_PROFILE_RELEASE_LTO = "off"; $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16"
+   cd ..\engine-main
+   foreach ($f in "crates\sandbox\src\main.rs", "crates\pragma-editor\src\main.rs") {
+     (Get-Content $f -Encoding UTF8) -replace "width: 1280\.0", "width: 1920.0" -replace "height: (720|800)\.0", "height: 1080.0" | Set-Content $f -Encoding UTF8
+   }
+   cargo build --release -p sandbox -p pragma-editor
+   cd ..\engine-native
+   cargo build --release -p sandbox -p pragma-editor
+   ```
+
+2. The scripted sessions at 1920×1080. The last lines are `0 faults` and, for the editor,
+   `every check of the session passed`; the pictures are in `target\hd\*\shots`:
+
+   ```powershell
+   .\target\release\sandbox.exe --size 1920x1080 --demo target\hd\sandbox
+   .\target\release\pragma-editor.exe --size 1920x1080 --project target\hd\project --demo target\hd\editor
+   ```
+
+3. Frame times against `main`, in turns; the `real` and `render` lines count:
+
+   ```powershell
+   foreach ($run in 1, 2) { foreach ($layers in "all", "none") {
+     "main, $layers"; ..\engine-main\target\release\sandbox.exe --frames 1500 --no-vsync --layers $layers | Select-String " real| render |fps"
+     "native, $layers"; .\target\release\sandbox.exe --frames 1500 --no-vsync --layers $layers --size 1920x1080 | Select-String " real| render |fps"
+   } }
+   ```
+
+4. Validation, with a lost device on the way. Each ends with `no message with synchronization
+   validation`:
+
+   ```powershell
+   python tools\validated.py --expect ", 0 faults" --expect " 1 devices recovered" -- .\target\release\sandbox.exe --size 1920x1080 --frames 300 --lose-device 100
+   python tools\validated.py --expect ", 0 faults" --expect " 1 devices recovered" -- .\target\release\pragma-editor.exe --size 1920x1080 --project target\hd\project --frames 300 --lose-device 100
+   ```
+
+5. By hand, first in the editor, then the first three points in the sandbox:
+
+   ```powershell
+   .\target\release\pragma-editor.exe --project target\hd\project
+   .\target\release\sandbox.exe
+   ```
+
+   - Drag a corner of the window for some seconds, maximize, restore: no black or stretched picture
+     stays, and the panels follow.
+   - Minimize for ten seconds, restore: the picture is back at once and nothing jumps. In the
+     sandbox the bodies go on from where they were.
+   - Cover the window with another one for ten seconds and uncover it.
+   - Click the crate in the viewport: outline and inspector. Click the ground's far edge or the
+     sky: the selection changes or clears. Drag a gizmo arrow, Ctrl+Z.
+   - Type into the name field of the inspector, also with a Cyrillic layout.
+   - Play, minimize while it plays, restore, Stop: the scene is as before Play.
+   - Close with the cross while it plays: the last line says `0 faults, closed cleanly`.
+
+6. Clean up: `git worktree remove --force ..\engine-main`, then the same for `..\engine-native`.
+
 ## Deferred
 
 Not needed for the editor and kept in the components' own order: runtime M2 (supervisor beyond

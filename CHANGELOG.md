@@ -6,6 +6,16 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 
 ### Changed
 
+- **Breaking:** the engine draws through the native Vulkan provider of `pragma_rhi` and needs a
+  Vulkan 1.2 driver. wgpu and with it Direct3D 12 are gone from the tree (DECISIONS #39).
+  `RenderModuleError` gains `Provider` and `DeviceLost`, `RenderStats` gains `recoveries`.
+- Pins: rhi `9deafd4`, renderer `fc9af58`, ui `5af9723`, editor `09c9f8d`. With the renderer:
+  objects smaller than a pixel and objects outside a camera's view are not drawn, and the draw
+  counters count what each view draws.
+- Without vsync the first of `Mailbox`, `Immediate` and `Fifo` that the surface supports is used.
+- CI runs the windows on lavapipe under the Vulkan validation layer, with a lost device in between.
+  The WARP runs on Windows are gone; `tools/audit_workspace.py` checks `[graph]` in `layers.toml`.
+
 - Update E4 to merged Editor `8c2a6f5` and Input `d2aa477`, retaining their Runtime
   `1b720d1` and Platform `bde02f6` pins.
 
@@ -15,8 +25,20 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 - The editor viewport and demo use persistent scene ids. Pass the scene world as the
   first argument to `RenderHost::new`. Delayed picks of deleted entities are discarded.
 
+### Fixed
+
+- Meshes, textures and objects recorded while the window was minimized were lost: they now reach the
+  renderer after the restore. UI events of that time are kept too.
+- The memory of a program with a covered window grew without a bound. While the window is covered or
+  minimized, the state of the world is not recorded and the UI runs no frame (DECISIONS #41).
+
 ### Added
 
+- Recovery from a lost GPU device: the engine rebuilds it and draws the same frame again, tries at
+  most five times, and then reports `RenderModuleError::DeviceLost` (DECISIONS #40).
+  `RenderConfig::with_device_loss_at` and `--lose-device N` lose it on purpose.
+- `--size WIDTHxHEIGHT` in `sandbox` and `pragma-editor`.
+- `tools/validated.py`: a command under the Vulkan validation layer, failing on any message.
 - Editor projects, File → Import, file drops and startup import for static glTF and GLB.
   The Create menu offers four editable shapes. Saved scenes rebuild meshes from reflected
   primitive settings and model references. Model and PNG changes refresh the renderer.

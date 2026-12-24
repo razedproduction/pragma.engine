@@ -3,7 +3,7 @@
 //!
 //! The null backend executes clears and copies, not draws, so its picks see the background
 //! only; the entity under the pixel on a real GPU is checked by `pragma-editor --demo` (CI's
-//! media job: WARP, lavapipe).
+//! media job: lavapipe).
 
 use std::time::Duration;
 

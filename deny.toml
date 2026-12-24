@@ -62,6 +62,7 @@ allow-git = [
     "https://github.com/razedproduction/pragma.component-input",
     "https://github.com/razedproduction/pragma.component-math",
     "https://github.com/razedproduction/pragma.component-renderer",
+    "https://github.com/razedproduction/pragma.component-rhi",
     "https://github.com/razedproduction/pragma.component-runtime",
     "https://github.com/razedproduction/pragma.component-physics",
     "https://github.com/razedproduction/pragma.component-ui",

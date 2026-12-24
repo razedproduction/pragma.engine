@@ -2,13 +2,14 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use pragma_engine_core::pragma_ecs::{EcsError, Entity, EventReader, Res, ResMut, View};
 use pragma_engine_core::pragma_math::DVec3;
 use pragma_engine_core::pragma_platform::{PlatformEvent, WindowId};
 use pragma_engine_core::pragma_runtime::prelude::FrameTime;
 use pragma_engine_core::pragma_runtime::transform::GlobalTransform;
-use pragma_engine_core::{DebugColor, DebugDraw, DebugItem, DebugShape};
+use pragma_engine_core::{DebugColor, DebugDraw, DebugItem, DebugShape, WindowState};
 use pragma_renderer::core::{
     FrameInput, FrameReport, IdSpace, LargeTransform, LinearRgba, MaterialId, MeshId, RenderTarget,
     SceneCommands, SurfaceId,
@@ -43,9 +44,21 @@ pub(crate) struct RenderFrame {
     picks: Vec<QueuedPick>,
     /// The renderer's ids of the picks given to it, for the next `Extract`.
     issued: Vec<(PickTicket, PickRequest)>,
+    /// The real time since the frame before: what the waits of a recovery are measured in.
+    real_delta: Duration,
+    /// Whether the device was recovered in this frame, for the next `Extract`.
+    recovered: bool,
 }
 
 impl RenderFrame {
+    pub(crate) fn real_delta(&self) -> Duration {
+        self.real_delta
+    }
+
+    pub(crate) fn set_recovered(&mut self) {
+        self.recovered = true;
+    }
+
     pub(crate) fn take_commands(&mut self) -> Option<SceneCommands> {
         self.commands
             .get_mut()
@@ -149,6 +162,14 @@ impl ExtractState {
         }
     }
 
+    /// A window may be minimized or covered before its first event.
+    pub(crate) fn starts_as(&mut self, window: &WindowState) {
+        if self.window == Some(window.id) {
+            self.minimized = window.minimized;
+            self.occluded = window.occluded;
+        }
+    }
+
     /// Follows the main window; returns a new size to configure.
     fn window_events<'e>(
         &mut self,
@@ -172,6 +193,12 @@ impl ExtractState {
             }
         }
         resized
+    }
+
+    /// Follows `window` on the null backend, which has none of its own.
+    #[cfg(test)]
+    pub(crate) fn follow(&mut self, window: WindowId) {
+        self.window = Some(window);
     }
 
     fn visible(&self) -> bool {
@@ -284,11 +311,36 @@ pub(crate) fn extract(
     if let Some(report) = frame.report.take() {
         stats.record(report);
     }
-    frame.picks = picks.take_queued();
+    if std::mem::take(&mut frame.recovered) {
+        stats.recoveries = stats.recoveries.saturating_add(1);
+    }
     if let Some(captured) = frame.captured.take() {
         capture.deliver(captured);
     }
     frame.capture = state.capture.is_some() && capture.take_request();
+
+    let resize = state.window_events(events.read());
+    if resize.is_some() {
+        frame.resize = resize;
+    }
+    frame.visible = state.visible();
+    frame.size = state.size;
+    frame.input = Some(FrameInput::new(
+        time.frame.get(),
+        time.elapsed_secs(),
+        time.delta_secs(),
+    ));
+    frame.real_delta = time.real_delta;
+    if time.suspended || !frame.visible {
+        // Nothing is drawn, for as long as the window stays so: the state of the world is not
+        // recorded, or every frame would add to a list that nobody reads. `Sent` keeps what the
+        // renderer knows, so the first frame drawn again sends the difference, once per object.
+        // What the game recorded itself waits in `RenderAssets`, in order, and picks in
+        // `RenderPicks` until they time out. Debug shapes live for one frame.
+        debug.clear();
+        return Ok(());
+    }
+    frame.picks = picks.take_queued();
     state.generation = state.generation.wrapping_add(1);
     let generation = state.generation;
     let mut commands = assets.take();
@@ -370,17 +422,6 @@ pub(crate) fn extract(
     }
     debug.clear();
 
-    let resize = state.window_events(events.read());
-    if resize.is_some() {
-        frame.resize = resize;
-    }
-    frame.visible = state.visible();
-    frame.size = state.size;
-    frame.input = Some(FrameInput::new(
-        time.frame.get(),
-        time.elapsed_secs(),
-        time.delta_secs(),
-    ));
     debug_assert!(commands.ids().same_space(&state.ids));
     *frame
         .commands
