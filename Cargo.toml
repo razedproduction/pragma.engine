@@ -56,8 +56,8 @@ pragma_ui = { git = "https://github.com/razedproduction/pragma.component-ui", re
 pragma_ui_renderer = { git = "https://github.com/razedproduction/pragma.component-ui", rev = "5af97230e576462b0f7a1d8ad887fd0112aa57e5", version = "=0.0.1" }
 # Runtime PR #8: stable scene IDs and snapshots. Keep aligned with editor.
 pragma_runtime = { git = "https://github.com/razedproduction/pragma.component-runtime", rev = "1b720d15eaf66455ca33955efe9bd5bbe4a84476", version = "=0.4.0", default-features = false, features = ["transform", "scene"] }
-# The head of editor PR #8 (the ui above, nothing else new); its merge commit replaces it.
-pragma_editor = { git = "https://github.com/razedproduction/pragma.component-editor", rev = "f6d8b8699a9a94ad4c624efd956f0c9970ec854d", version = "=0.0.1" }
+# Editor main after PR #8 (the ui above, nothing else new).
+pragma_editor = { git = "https://github.com/razedproduction/pragma.component-editor", rev = "09c9f8d4fc40f200779c8b9772aa688b314594be", version = "=0.0.1" }
 # Physis (pragma.component-physics) master: the fork's rapier3d, stepped once per call (physics
 # needs nothing new for E1, docs/roadmap.md).
 rapier3d = { git = "https://github.com/razedproduction/pragma.component-physics", rev = "3ac070a6cbb5debabf13c7004315ca66a50bf69d", version = "=0.36.1" }
