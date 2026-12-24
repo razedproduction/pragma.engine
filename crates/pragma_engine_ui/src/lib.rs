@@ -462,7 +462,8 @@ fn collect_input(
     mut state: ResMut<UiInputState>,
 ) -> Result<(), EcsError> {
     let state = &mut *state;
-    state.events.clear();
+    // The events of frames without a UI frame are still there: a key let go in the frame that
+    // minimized the window is let go for the UI too.
     for event in events.read() {
         state.translator.translate(event, &mut state.events);
     }
@@ -482,12 +483,14 @@ fn frame(
 ) -> Result<(), RuntimeError> {
     let mut slot = driver.lock().unwrap_or_else(PoisonError::into_inner);
     let driver = slot.as_mut().ok_or(UiModuleError::NotStarted)?;
-    let Some(input) = world.remove_resource::<UiInputState>() else {
+    let Some(mut input) = world.remove_resource::<UiInputState>() else {
         return Err(UiModuleError::NotStarted.into());
     };
     let (width, height) = input.translator.size;
-    if width == 0 || height == 0 {
-        // Minimized: no layout for an empty window; the renderer does not draw either.
+    let suspended = world.resource::<FrameTime>().is_some_and(|t| t.suspended);
+    if width == 0 || height == 0 || suspended {
+        // Minimized: no layout for an empty window; the renderer does not draw either, and a
+        // suspended app would only pile up frames for it.
         world.insert_resource(input);
         return Ok(());
     }
@@ -511,6 +514,7 @@ fn frame(
         }
     });
     let (layout_size, scale_factor) = ((width, height), ui_input.scale_factor);
+    input.events.clear();
     world.insert_resource(panels);
     world.insert_resource(input);
     let output = result.map_err(UiModuleError::from)?;

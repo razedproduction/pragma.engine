@@ -384,10 +384,13 @@ pub(crate) fn extract(
     }
     state.views = views;
 
-    // The frame's debug shapes, then a clean list for the next frame.
-    for item in debug.items() {
-        if let Some(draw) = debug_shape(item) {
-            commands.debug(draw);
+    // The frame's debug shapes, then a clean list for the next frame. They live for one frame:
+    // a suspended app shows none.
+    if !time.suspended {
+        for item in debug.items() {
+            if let Some(draw) = debug_shape(item) {
+                commands.debug(draw);
+            }
         }
     }
     debug.clear();
@@ -405,6 +408,12 @@ pub(crate) fn extract(
     ));
     frame.real_delta = time.real_delta;
     debug_assert!(commands.ids().same_space(&state.ids));
+    if time.suspended {
+        // No render stage takes this frame's buffer, and the next `Extract` fills the same one:
+        // the commands wait where they were recorded, in order, until the app resumes.
+        assets.put_back(commands);
+        return Ok(());
+    }
     *frame
         .commands
         .get_mut()

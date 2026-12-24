@@ -271,3 +271,20 @@ fn an_outdated_surface_skips_a_frame_and_follows_the_window() -> Result {
     fx.app.stop()?;
     Ok(())
 }
+
+#[test]
+fn what_a_suspended_app_records_is_drawn_after_the_restore() -> Result {
+    let mut fx = Fixture::new(None)?;
+    fx.frames(2)?;
+    fx.input.control.push(ControlEvent::Suspend);
+    fx.frames(1)?;
+    // An import that ends while the window is minimized.
+    fx.scene()?;
+    fx.frames(5)?;
+    fx.input.control.push(ControlEvent::Resume);
+    fx.frames(4)?;
+    assert!(fx.instances()? > 0);
+    assert_eq!((fx.stats()?.warnings, fx.faults()), (0, 0));
+    fx.app.stop()?;
+    Ok(())
+}

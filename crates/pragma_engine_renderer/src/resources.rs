@@ -144,6 +144,12 @@ impl RenderAssets {
         let empty = SceneCommands::new(commands.ids());
         std::mem::replace(commands, empty)
     }
+
+    /// Puts back a batch that no render stage will take: it is recorded on in the next frame.
+    /// Nothing was recorded since [`take`](Self::take), which `Extract` calls in the same system.
+    pub(crate) fn put_back(&mut self, commands: SceneCommands) {
+        *self.commands() = commands;
+    }
 }
 
 /// What the renderer reported: a world resource, updated in `Extract`. The report is that of
