@@ -11,8 +11,8 @@
 //!   and moves the frame's [`DebugDraw`] into the renderer's debug shapes, so a line drawn by
 //!   any system up to `PostUpdate` appears in the same frame;
 //! - in the render stage its task applies the commands, follows the window's size and renders
-//!   the frame; a minimized window skips rendering (the runtime does not run the render stage
-//!   while the app is suspended). The [`FrameReport`](pragma_renderer::core::FrameReport) lands in
+//!   the frame. While the window is minimized or covered nothing is drawn, and `Extract` records
+//!   nothing: the first frame drawn again sends what changed meanwhile. The [`FrameReport`](pragma_renderer::core::FrameReport) lands in
 //!   [`RenderStats`]; a render error is a fault of the module in the runtime's report;
 //! - a lost GPU device is replaced and the frame drawn again on the new one, with everything the
 //!   scene and the UI had. A device that does not come back is tried again a few times over
@@ -43,7 +43,7 @@ use pragma_engine_core::pragma_runtime::prelude::{
     BuildCx, Dependency, Module, Phase, RenderInput, RenderOutcome, RuntimeError, StartCx, StopCx,
     ThreadPool,
 };
-use pragma_engine_core::{DebugDraw, MainWindow, register_platform_events};
+use pragma_engine_core::{DebugDraw, MainWindow, WindowState, register_platform_events};
 use pragma_renderer::core::{RenderFeature, Renderer, RendererDescriptor, SurfaceDesc, SurfaceId};
 use pragma_renderer::d2::UiRenderer;
 use pragma_renderer::d3::{DebugLines, Scene3d, SelectionOutline};
@@ -175,6 +175,9 @@ struct Gpu {
     capture: Option<SurfaceId>,
     recovery: Recovery,
     lose_device_at: Option<u64>,
+    /// How many commands the renderer was given.
+    #[cfg(test)]
+    applied: usize,
     // Dropped after the renderer (field order).
     instance: Instance,
 }
@@ -286,8 +289,12 @@ impl Module for RenderModule {
     fn start(&mut self, cx: &mut StartCx<'_>) -> Result<(), RuntimeError> {
         let (gpu, window, size) = create(self.config, cx)?;
         let assets = RenderAssets::new(gpu.renderer.commands(), gpu.surface, gpu.capture);
-        let state = ExtractState::new(gpu.renderer.ids(), gpu.surface, gpu.capture, window, size);
+        let mut state =
+            ExtractState::new(gpu.renderer.ids(), gpu.surface, gpu.capture, window, size);
         let world = cx.world();
+        if let Some(window) = world.resource::<WindowState>() {
+            state.starts_as(&window);
+        }
         world.insert_resource(assets);
         world.insert_resource(state);
         *self.gpu.lock().unwrap_or_else(PoisonError::into_inner) = Some(gpu);
@@ -375,6 +382,8 @@ fn create(config: RenderConfig, cx: &mut StartCx<'_>) -> Result<Created, RenderM
         capture,
         recovery: Recovery::default(),
         lose_device_at: config.lose_device_at,
+        #[cfg(test)]
+        applied: 0,
         instance,
     };
     Ok((gpu, window, size))
@@ -422,6 +431,10 @@ fn render_frame(
     // Without a device for good, what the frames record would only pile up in the renderer.
     gpu.recovery.gave_up()?;
     if let Some(commands) = commands {
+        #[cfg(test)]
+        {
+            gpu.applied = gpu.applied.saturating_add(commands.len());
+        }
         gpu.renderer.apply(commands)?;
     }
     if let Some((width, height)) = frame.take_resize() {
@@ -441,7 +454,7 @@ fn render_frame(
         .collect();
     frame.set_issued(issued);
     if !frame.visible() {
-        // Suspended: a minimized window renders nothing (the commands are still applied).
+        // A minimized or covered window: `Extract` records nothing either (DECISIONS.md #41).
         return Ok(RenderOutcome::Skipped);
     }
     gpu.recovery.advance(frame.real_delta());
@@ -498,4 +511,5 @@ fn render_frame(
 }
 
 #[cfg(test)]
+#[allow(clippy::arithmetic_side_effects)]
 mod tests;

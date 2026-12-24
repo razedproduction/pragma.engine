@@ -76,7 +76,9 @@ impl Default for Camera3d {
 
 /// The renderer's scene commands for what is not an entity: meshes, textures, materials, lights
 /// and the environment. A world resource, inserted at the module's start; whatever a system or
-/// a module's `start` records here is applied by the renderer at the end of the frame.
+/// a module's `start` records here is applied by the renderer at the end of the frame. While the
+/// window is minimized or covered nothing is drawn, and the commands wait here for the first frame
+/// that is.
 ///
 /// ```
 /// use pragma_engine_renderer::{Mesh3d, RenderAssets, RenderBackend, RenderConfig, RenderModule};
@@ -143,12 +145,6 @@ impl RenderAssets {
         let commands = self.commands();
         let empty = SceneCommands::new(commands.ids());
         std::mem::replace(commands, empty)
-    }
-
-    /// Puts back a batch that no render stage will take: it is recorded on in the next frame.
-    /// Nothing was recorded since [`take`](Self::take), which `Extract` calls in the same system.
-    pub(crate) fn put_back(&mut self, commands: SceneCommands) {
-        *self.commands() = commands;
     }
 }
 
@@ -412,6 +408,8 @@ impl RenderPicks {
             .saturating_add(u64::try_from(lost).unwrap_or(u64::MAX));
         let waiting = &self.waiting;
         self.issued.retain(|_, ticket| waiting.contains_key(ticket));
+        // Picks wait here while the window is not drawn, no longer than their tickets.
+        self.queued.retain(|p| waiting.contains_key(&p.ticket));
         // Answers nobody polls are kept for a while only.
         while self.ready.len() > 64 {
             if self.ready.pop_first().is_none() {
@@ -443,5 +441,10 @@ mod tests {
         picks.answer([], 2 + PICK_TIMEOUT + 1);
         assert_eq!(picks.poll(b), PickState::Lost);
         assert_eq!((picks.answered, picks.lost, picks.pending()), (1, 1, 0));
+        // One the renderer never got, while nothing was drawn, does not wait for ever either.
+        let c = picks.request(target, 5, 6);
+        picks.answer([], 2 + 3 * PICK_TIMEOUT);
+        assert_eq!(picks.poll(c), PickState::Lost);
+        assert!(picks.take_queued().is_empty());
     }
 }

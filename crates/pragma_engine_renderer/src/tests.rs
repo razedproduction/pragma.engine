@@ -3,13 +3,14 @@
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
+use pragma_engine_core::pragma_math::{DVec3, Vec3};
 use pragma_engine_core::pragma_platform::{
     PhysicalSize, PlatformBackend, PlatformEvent, ScriptedPlatform, WindowConfig,
 };
 use pragma_engine_core::pragma_runtime::prelude::*;
 use pragma_engine_core::pragma_runtime::transform::{Transform, TransformModule};
-use pragma_engine_core::{MainWindow, pragma_math::Vec3};
-use pragma_renderer::core::{FrameOutcome, LinearRgba, MaterialDesc, MeshData};
+use pragma_engine_core::{DebugColor, DebugLayer, MainWindow};
+use pragma_renderer::core::{FrameOutcome, LinearRgba, MaterialDesc, MeshData, RenderTarget};
 use pragma_renderer::pragma_rhi::InstanceDescriptor;
 
 use super::*;
@@ -26,6 +27,11 @@ struct Fixture {
 
 impl Fixture {
     fn new(window: Option<MainWindow>) -> Result<Self> {
+        Self::with(AppConfig::default(), window)
+    }
+
+    fn with(config: AppConfig, window: Option<MainWindow>) -> Result<Self> {
+        let app = App::builder(config.with_workers(2))?;
         let config = RenderConfig::new(RenderBackend::Null {
             width: SIZE.0,
             height: SIZE.1,
@@ -33,7 +39,7 @@ impl Fixture {
         .with_capture(true);
         let module = RenderModule::new(config);
         let gpu = Arc::clone(&module.gpu);
-        let mut app = App::builder(AppConfig::default().with_workers(2))?
+        let mut app = app
             .module(TransformModule::default())?
             .module(module)?
             .build()?;
@@ -212,6 +218,13 @@ fn window() -> Result<(MainWindow, WindowEvents)> {
 struct WindowEvents(pragma_engine_core::pragma_platform::WindowId);
 
 impl WindowEvents {
+    fn occluded(&self, occluded: bool) -> PlatformEvent {
+        PlatformEvent::Occluded {
+            window: self.0,
+            occluded,
+        }
+    }
+
     fn resized(&self, width: u32, height: u32) -> PlatformEvent {
         PlatformEvent::Resized {
             window: self.0,
@@ -285,6 +298,154 @@ fn what_a_suspended_app_records_is_drawn_after_the_restore() -> Result {
     fx.frames(4)?;
     assert!(fx.instances()? > 0);
     assert_eq!((fx.stats()?.warnings, fx.faults()), (0, 0));
+    fx.app.stop()?;
+    Ok(())
+}
+
+/// How the window is out of sight.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Hidden {
+    Suspended(SuspendPolicy),
+    Covered,
+    Empty,
+}
+
+/// Hides the window for `frames` frames in which the scene lives on, and shows it again. Returns
+/// how many commands the first frame drawn again sent.
+fn hidden_for(frames: u32, how: Hidden) -> Result<usize> {
+    let (main, events) = window()?;
+    let config = match how {
+        Hidden::Suspended(policy) => AppConfig::default().with_suspend(policy),
+        _ => AppConfig::default(),
+    };
+    let mut fx = Fixture::with(config, Some(main))?;
+    fx.scene()?;
+    let shape = |fx: &mut Fixture| -> Result<Mesh3d> {
+        let commands = fx.assets()?.commands();
+        let triangle = MeshData::new(vec![Vec3::ZERO, Vec3::X, Vec3::Y], vec![0, 1, 2])?;
+        let mesh = commands.add_mesh(triangle);
+        let material = commands.add_material(MaterialDesc::lit(LinearRgba::rgb(0.0, 1.0, 0.0)));
+        Ok(Mesh3d::new(mesh, material))
+    };
+    // Far to the side it is culled: it is drawn only where it ends, in front of the cameras.
+    let far = Transform::from_xyz(5000.0, 0.0, 0.0);
+    let moving = shape(&mut fx)?;
+    let doomed = shape(&mut fx)?;
+    let world = fx.app.world_mut();
+    let moving = world.spawn_bundle((moving, far))?;
+    let doomed_entity = world.spawn_bundle((doomed, Transform::IDENTITY))?;
+    let camera = Transform::from_xyz(1.0, 0.0, 5.0);
+    let camera_entity = world.spawn_bundle((Camera3d::default(), camera))?;
+    fx.frames(4)?;
+    let drawn = fx.instances()?;
+
+    match how {
+        Hidden::Suspended(_) => fx.input.control.push(ControlEvent::Suspend),
+        Hidden::Covered => fx.input.events.send(events.occluded(true))?,
+        Hidden::Empty => fx.input.events.send(events.resized(0, 0))?,
+    }
+    fx.frames(3)?;
+    let sent = |fx: &mut Fixture| -> Result<usize> {
+        let waiting = fx.assets()?.commands().len();
+        Ok(waiting + fx.with_gpu(|gpu| gpu.applied)?)
+    };
+    let before = sent(&mut fx)?;
+    for frame in 1..=frames {
+        let x = (frames - frame) as f32;
+        let world = fx.app.world_mut();
+        *world.get_mut::<Transform>(moving).ok_or("gone")? = Transform::from_xyz(x, 0.0, 0.0);
+        *world.get_mut::<Transform>(camera_entity).ok_or("gone")? =
+            Transform::from_xyz(x, 0.0, 5.0);
+        if let Some(debug) = world.resource_mut::<DebugDraw>() {
+            debug.line(DebugLayer::DEFAULT, DVec3::ZERO, DVec3::X, DebugColor::RED);
+        }
+        // One lives only while nobody looks.
+        let brief = world.spawn_bundle((doomed, Transform::IDENTITY))?;
+        fx.frames(1)?;
+        fx.app.world_mut().despawn(brief)?;
+    }
+    assert_eq!(sent(&mut fx)?, before, "{how:?}: nothing was recorded");
+    // Despawned with its mesh, and one spawned with a new mesh.
+    fx.app.world_mut().despawn(doomed_entity)?;
+    let commands = fx.assets()?.commands();
+    commands.remove_mesh(doomed.mesh);
+    commands.remove_material(doomed.material);
+    let spawned = shape(&mut fx)?;
+    let world = fx.app.world_mut();
+    world.spawn_bundle((spawned, Transform::IDENTITY))?;
+    let second = world.spawn_bundle((spawned, Transform::IDENTITY))?;
+    fx.frames(2)?;
+    assert_eq!(
+        sent(&mut fx)?,
+        before + 4,
+        "{how:?}: what the game recorded"
+    );
+
+    match how {
+        Hidden::Suspended(_) => fx.input.control.push(ControlEvent::Resume),
+        Hidden::Covered => fx.input.events.send(events.occluded(false))?,
+        Hidden::Empty => fx.input.events.send(events.resized(SIZE.0, SIZE.1))?,
+    }
+    fx.frames(1)?;
+    let caught_up = sent(&mut fx)? - before;
+    fx.frames(4)?;
+    // The scene's triangle, the moved one and two new ones, without the despawned one: each of
+    // the two cameras, on the window and on its mirror, sees them all.
+    assert_eq!((drawn, fx.instances()?), (2 * 4, 4 * 4), "{how:?}");
+    fx.app.world_mut().despawn(second)?;
+    fx.frames(4)?;
+    assert_eq!(fx.instances()?, 3 * 4, "{how:?}");
+    assert_eq!((fx.stats()?.warnings, fx.faults()), (0, 0), "{how:?}");
+    fx.app.stop()?;
+    Ok(caught_up)
+}
+
+#[test]
+fn a_hidden_window_records_nothing_and_catches_up_once() -> Result {
+    for how in [
+        Hidden::Suspended(SuspendPolicy::Pause),
+        Hidden::Suspended(SuspendPolicy::Run),
+        Hidden::Covered,
+        Hidden::Empty,
+    ] {
+        let short = hidden_for(5, how)?;
+        assert_eq!(short, hidden_for(300, how)?, "{how:?}");
+        // The game's four; the moved, the despawned and the two new instances; the camera twice.
+        assert_eq!(short, 4 + 4 + 2, "{how:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn picks_of_a_covered_window_wait_no_longer_than_their_tickets() -> Result {
+    let (main, events) = window()?;
+    let mut fx = Fixture::new(Some(main))?;
+    fx.scene()?;
+    fx.frames(4)?;
+    fx.input.events.send(events.occluded(true))?;
+    fx.frames(1)?;
+    let pick = |fx: &mut Fixture| -> Result<PickTicket> {
+        let target = RenderTarget::Surface(fx.assets()?.surface());
+        let picks = fx.app.world_mut().resource_mut::<RenderPicks>();
+        Ok(picks.ok_or("no picks")?.request(target, 1, 1))
+    };
+    let old = pick(&mut fx)?;
+    for _ in 0..PICK_TIMEOUT * 3 {
+        pick(&mut fx)?;
+        fx.frames(1)?;
+    }
+    let last = pick(&mut fx)?;
+    let state = |fx: &mut Fixture, ticket| -> Result<PickState> {
+        let picks = fx.app.world_mut().resource_mut::<RenderPicks>();
+        Ok(picks.ok_or("no picks")?.poll(ticket))
+    };
+    assert_eq!(state(&mut fx, old)?, PickState::Lost);
+    let waiting = fx.app.world().resource::<RenderPicks>();
+    assert!(waiting.is_some_and(|p| p.pending() as u64 <= PICK_TIMEOUT + 2));
+    fx.input.events.send(events.occluded(false))?;
+    fx.frames(6)?;
+    assert!(matches!(state(&mut fx, last)?, PickState::Ready(_)));
+    assert_eq!(fx.faults(), 0);
     fx.app.stop()?;
     Ok(())
 }

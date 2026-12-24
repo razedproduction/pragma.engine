@@ -9,7 +9,7 @@ use pragma_engine_core::pragma_math::DVec3;
 use pragma_engine_core::pragma_platform::{PlatformEvent, WindowId};
 use pragma_engine_core::pragma_runtime::prelude::FrameTime;
 use pragma_engine_core::pragma_runtime::transform::GlobalTransform;
-use pragma_engine_core::{DebugColor, DebugDraw, DebugItem, DebugShape};
+use pragma_engine_core::{DebugColor, DebugDraw, DebugItem, DebugShape, WindowState};
 use pragma_renderer::core::{
     FrameInput, FrameReport, IdSpace, LargeTransform, LinearRgba, MaterialId, MeshId, RenderTarget,
     SceneCommands, SurfaceId,
@@ -162,6 +162,14 @@ impl ExtractState {
         }
     }
 
+    /// A window may be minimized or covered before its first event.
+    pub(crate) fn starts_as(&mut self, window: &WindowState) {
+        if self.window == Some(window.id) {
+            self.minimized = window.minimized;
+            self.occluded = window.occluded;
+        }
+    }
+
     /// Follows the main window; returns a new size to configure.
     fn window_events<'e>(
         &mut self,
@@ -306,11 +314,33 @@ pub(crate) fn extract(
     if std::mem::take(&mut frame.recovered) {
         stats.recoveries = stats.recoveries.saturating_add(1);
     }
-    frame.picks = picks.take_queued();
     if let Some(captured) = frame.captured.take() {
         capture.deliver(captured);
     }
     frame.capture = state.capture.is_some() && capture.take_request();
+
+    let resize = state.window_events(events.read());
+    if resize.is_some() {
+        frame.resize = resize;
+    }
+    frame.visible = state.visible();
+    frame.size = state.size;
+    frame.input = Some(FrameInput::new(
+        time.frame.get(),
+        time.elapsed_secs(),
+        time.delta_secs(),
+    ));
+    frame.real_delta = time.real_delta;
+    if time.suspended || !frame.visible {
+        // Nothing is drawn, for as long as the window stays so: the state of the world is not
+        // recorded, or every frame would add to a list that nobody reads. `Sent` keeps what the
+        // renderer knows, so the first frame drawn again sends the difference, once per object.
+        // What the game recorded itself waits in `RenderAssets`, in order, and picks in
+        // `RenderPicks` until they time out. Debug shapes live for one frame.
+        debug.clear();
+        return Ok(());
+    }
+    frame.picks = picks.take_queued();
     state.generation = state.generation.wrapping_add(1);
     let generation = state.generation;
     let mut commands = assets.take();
@@ -384,36 +414,15 @@ pub(crate) fn extract(
     }
     state.views = views;
 
-    // The frame's debug shapes, then a clean list for the next frame. They live for one frame:
-    // a suspended app shows none.
-    if !time.suspended {
-        for item in debug.items() {
-            if let Some(draw) = debug_shape(item) {
-                commands.debug(draw);
-            }
+    // The frame's debug shapes, then a clean list for the next frame.
+    for item in debug.items() {
+        if let Some(draw) = debug_shape(item) {
+            commands.debug(draw);
         }
     }
     debug.clear();
 
-    let resize = state.window_events(events.read());
-    if resize.is_some() {
-        frame.resize = resize;
-    }
-    frame.visible = state.visible();
-    frame.size = state.size;
-    frame.input = Some(FrameInput::new(
-        time.frame.get(),
-        time.elapsed_secs(),
-        time.delta_secs(),
-    ));
-    frame.real_delta = time.real_delta;
     debug_assert!(commands.ids().same_space(&state.ids));
-    if time.suspended {
-        // No render stage takes this frame's buffer, and the next `Extract` fills the same one:
-        // the commands wait where they were recorded, in order, until the app resumes.
-        assets.put_back(commands);
-        return Ok(());
-    }
     *frame
         .commands
         .get_mut()

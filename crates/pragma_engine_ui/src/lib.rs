@@ -488,9 +488,13 @@ fn frame(
     };
     let (width, height) = input.translator.size;
     let suspended = world.resource::<FrameTime>().is_some_and(|t| t.suspended);
-    if width == 0 || height == 0 || suspended {
-        // Minimized: no layout for an empty window; the renderer does not draw either, and a
-        // suspended app would only pile up frames for it.
+    let hidden = world
+        .resource::<WindowState>()
+        .is_some_and(|w| !w.is_visible());
+    if width == 0 || height == 0 || suspended || hidden {
+        // Minimized or covered: the renderer does not draw either, and frames for it would only
+        // pile up. The whole UI frame is left out, not just its output: the output holds what
+        // changed since the frame before, so none may be lost between two that are sent.
         world.insert_resource(input);
         return Ok(());
     }
