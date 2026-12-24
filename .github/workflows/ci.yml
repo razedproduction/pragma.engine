@@ -90,11 +90,19 @@ jobs:
   # required: WARP (D3D12) on Win32, lavapipe on X11 under Xvfb and on Wayland under headless
   # weston.
   media:
-    name: sandbox and editor demos on ${{ matrix.name }} (images, video)
+    name: ${{ matrix.app }} demo on ${{ matrix.name }} (images, video)
     strategy:
       fail-fast: false
       matrix:
+        name: [win32-warp, x11-lavapipe, wayland-lavapipe]
+        app: [sandbox, editor]
         include:
+          - app: sandbox
+            package: sandbox
+            video: sandbox_e2
+          - app: editor
+            package: pragma-editor
+            video: editor_e3
           - os: windows-latest
             name: win32-warp
           - os: ubuntu-latest
@@ -103,6 +111,10 @@ jobs:
             name: wayland-lavapipe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    # Optimized, without the slow last step of a release: these runs check behaviour, not speed.
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
@@ -120,16 +132,14 @@ jobs:
       - name: demos (Win32, WARP)
         if: matrix.name == 'win32-warp'
         run: |
-          cargo run --release -p sandbox -- --demo target/demo
-          cargo run --release -p pragma-editor -- --demo target/demo-editor
+          cargo run --release -p ${{ matrix.package }} -- --demo target/demo
       - name: demos (X11 under Xvfb, lavapipe)
         if: matrix.name == 'x11-lavapipe'
         shell: bash
         run: |
           Xvfb :99 -screen 0 1600x1000x24 &
           sleep 1
-          DISPLAY=:99 cargo run --release -p sandbox -- --demo target/demo
-          DISPLAY=:99 cargo run --release -p pragma-editor -- --demo target/demo-editor
+          DISPLAY=:99 cargo run --release -p ${{ matrix.package }} -- --demo target/demo
         env:
           WAYLAND_DISPLAY: ""
       - name: demos (Wayland under headless weston, lavapipe)
@@ -140,8 +150,7 @@ jobs:
           mkdir -p -m 700 "$XDG_RUNTIME_DIR"
           weston --backend=headless --socket=wayland-ci --idle-time=0 --width=1600 --height=1000 &
           for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-ci" ] && break; sleep 0.1; done
-          WAYLAND_DISPLAY=wayland-ci cargo run --release -p sandbox -- --demo target/demo
-          WAYLAND_DISPLAY=wayland-ci cargo run --release -p pragma-editor -- --demo target/demo-editor
+          WAYLAND_DISPLAY=wayland-ci cargo run --release -p ${{ matrix.package }} -- --demo target/demo
         env:
           DISPLAY: ""
       - name: video
@@ -154,13 +163,12 @@ jobs:
             ffmpeg -loglevel error -y -framerate 30 -i "$1/video/%04d.png" -vf "fps=15,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer" "$2/$3.gif"
             ls -l "$2" "$2/shots"
           }
-          out="target/media/${{ matrix.name }}"
-          video target/demo-editor "$out/editor" editor_e3
-          cp target/demo-editor/log.txt "$out/editor/log.txt"
-          video target/demo "$out/sandbox" sandbox_e2
+          out="target/media/${{ matrix.name }}/${{ matrix.app }}"
+          video target/demo "$out" ${{ matrix.video }}
+          if [ "${{ matrix.app }}" = editor ]; then cp target/demo/log.txt "$out/log.txt"; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: engine-e3-media-${{ matrix.name }}
+          name: engine-e3-media-${{ matrix.name }}-${{ matrix.app }}
           path: target/media
           if-no-files-found: error
 
