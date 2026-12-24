@@ -439,8 +439,7 @@ Linux and hosted CI pending. Recheck the revisions after upstream merges.
 ### The engine on native Vulkan (review record, 2026-12-24)
 
 Branch `codex/engine-native-renderer` from `main` (`d156a98`), DECISIONS #39 and #40. Range:
-`d156a98..codex/engine-native-renderer`. Not merged and without a PR: the GTX 650 checks at the
-end of this record come first.
+`d156a98..codex/engine-native-renderer`, PR #13.
 
 **What it does**
 
@@ -515,11 +514,29 @@ error; on `main` it could run on Direct3D 12.
 - `Cargo.lock` holds no wgpu. naga 30.0.1 comes from `pragma_rhi` and `pragma_rhi_vk`, which check
   SPIR-V with it whatever the provider.
 
+**On Windows 10 with a GTX 650** (driver 475.14, `6bacde4` against `main` `d156a98`, 2026-12-25;
+release without LTO)
+
+- Both scripted sessions at 1920×1080: 0 faults, every check of the editor's session passed.
+- With the validation layer, synchronization validation and a device lost in frame 100: no message,
+  one recovery in each program. The sandbox's longest frame took 394 ms.
+- Frame times of the sandbox at 1920×1080, mean of the real time, two runs each of 540 frames. All
+  layers: 4.15 and 3.74 ms on `main`, 3.54 and 3.50 ms here. No layers: 2.74 and 2.71 ms on `main`,
+  2.17 and 2.22 ms here.
+- Private memory: constant over 8 s minimized, sandbox and editor. After 200 resizes in a row and
+  4 s of rest the sandbox holds 120 MB, 408 MB on `main`; it does not grow from one 40 to the next.
+- Pictures against `main`: single pixels of lines that lie on faces or on the ground, besides the
+  measured times and the log.
+- By hand, by the owner, with the list below: in order, except for the black area under Gaps.
+- The first run of the new workflow on GitHub (PR #13): every job passed.
+
 **Gaps**
 
-- Nothing ran on Windows or on a hardware driver. The hosted Windows runners have no Vulkan driver,
-  so CI no longer opens a window on Win32.
-- The new workflow has not run on GitHub: it starts with a PR. Its steps were run here by hand.
+- The hosted Windows runners have no Vulkan driver, so CI no longer opens a window on Win32.
+- While the border of a window is held on Windows, no frame runs: the area it grows by is black and
+  the old picture stands shifted until the button is let go. From the code: the system's own loop
+  runs inside winit's `pump_app_events`, and the platform revision is the same on `main`; `main`
+  was not looked at for it. The change belongs to pragma.component-platform first, then to the runner.
 - The real loss of a device (a driver reset) was not seen, only `simulate_device_loss`. The known
   renderer bug (UI page commands lost when the device dies during their upload) was not met.
 - A lost window surface under a living window is not replaced. Nothing here could produce one.
