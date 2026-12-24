@@ -1,4 +1,4 @@
-//! When to try again after the GPU device was lost, and when to give up (DECISIONS.md #39).
+//! When to try again after the GPU device was lost, and when to give up (DECISIONS.md #40).
 
 use std::sync::Arc;
 use std::time::Duration;

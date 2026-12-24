@@ -16,7 +16,7 @@
 //!   [`RenderStats`]; a render error is a fault of the module in the runtime's report;
 //! - a lost GPU device is replaced and the frame drawn again on the new one, with everything the
 //!   scene and the UI had. A device that does not come back is tried again a few times over
-//!   some seconds, then reported as [`RenderModuleError::DeviceLost`] (DECISIONS.md #39).
+//!   some seconds, then reported as [`RenderModuleError::DeviceLost`] (DECISIONS.md #40).
 //!
 //! ```
 //! use pragma_engine_renderer::{RenderBackend, RenderConfig, RenderModule, RenderStats};
@@ -140,7 +140,7 @@ impl RenderConfig {
     }
 
     /// Loses the GPU device on purpose before `frame` (the runtime's number) is drawn, as a driver
-    /// reset would: tools and CI check the recovery with it (DECISIONS.md #39).
+    /// reset would: tools and CI check the recovery with it (DECISIONS.md #40).
     /// [`RenderStats::recoveries`] counts the device's return.
     #[must_use]
     pub const fn with_device_loss_at(mut self, frame: Option<u64>) -> Self {

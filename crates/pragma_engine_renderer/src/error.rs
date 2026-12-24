@@ -30,7 +30,7 @@ pub enum RenderModuleError {
     /// listed.
     #[error("native Vulkan is not available: {0}")]
     Provider(#[from] ProviderError),
-    /// The device was lost and did not come back in the tries that recovery has (DECISIONS.md #39). The
+    /// The device was lost and did not come back in the tries that recovery has (DECISIONS.md #40). The
     /// renderer draws nothing any more; every later frame reports this again.
     #[error("the GPU device was lost, recovery gave up after {attempts} tries: {source}")]
     #[non_exhaustive]

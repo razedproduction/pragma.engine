@@ -31,7 +31,7 @@ pragma_core = "1.1.0"
 pragma_ecs = "1.1.0"
 # The RHI, for the `clear` example only (the renderer module reaches it through pragma_renderer):
 # the revision pragma_renderer pins, until pragma_rhi 2.0 is published. Without its default
-# features, which would build wgpu (DECISIONS.md #38).
+# features, which would build wgpu (DECISIONS.md #39).
 pragma_rhi = { git = "https://github.com/razedproduction/pragma.component-rhi", rev = "9deafd4d059f5ce30651aab5b105dde17ace40d1", version = "=1.2.0", default-features = false, features = ["native"] }
 
 # Unpublished siblings: git dependencies pinned to a commit of their main (DECISIONS.md #10, #12,
@@ -44,18 +44,19 @@ pragma_input = { git = "https://github.com/razedproduction/pragma.component-inpu
 pragma_input_platform = { git = "https://github.com/razedproduction/pragma.component-input", rev = "d2aa4778029602f9118aa30617248d6b7adef61f", version = "=0.1.0" }
 # pragma.component-math 0.3.0, the revision the renderer pins.
 pragma_math = { git = "https://github.com/razedproduction/pragma.component-math", rev = "e0c633d022cf67d50edce38ee363773b3187c8c0", version = "=0.3.0" }
-# pragma.component-renderer main (0.0.1) after PR #6 (slice R3 and cheaper, bounded debug lines):
-# the scene (`3d`) with render textures, picks and outlines, and the UI path (`2d`).
+# pragma.component-renderer main (0.0.1) after PR #13: the scene (`3d`) with render textures, picks
+# and outlines, and the UI path (`2d`), on the native Vulkan provider with committed SPIR-V shaders
+# (`native`; its default would build wgpu). Only a renderer that pins the RHI above.
 pragma_renderer = { git = "https://github.com/razedproduction/pragma.component-renderer", rev = "fc9af58c157786f5eaf1a283ee4c2f840b24f3e6", version = "=0.0.1", default-features = false, features = ["3d", "2d", "native"] }
 # pragma.component-ui (0.0.1, editor slices U2–U5): the immediate facade with the widgets, the tool
 # widgets of U5 (tree, list, menus, property grid, docking, viewport nodes) and the
-# bundled font, and the renderer bridge `pragma_ui_renderer`: the head of ui PR #7 (the renderer
+# bundled font, and the renderer bridge `pragma_ui_renderer`: the merge of ui PR #10 (the renderer
 # above).
 pragma_ui = { git = "https://github.com/razedproduction/pragma.component-ui", rev = "5af97230e576462b0f7a1d8ad887fd0112aa57e5", version = "=0.0.1" }
 pragma_ui_renderer = { git = "https://github.com/razedproduction/pragma.component-ui", rev = "5af97230e576462b0f7a1d8ad887fd0112aa57e5", version = "=0.0.1" }
 # Runtime PR #8: stable scene IDs and snapshots. Keep aligned with editor.
 pragma_runtime = { git = "https://github.com/razedproduction/pragma.component-runtime", rev = "1b720d15eaf66455ca33955efe9bd5bbe4a84476", version = "=0.4.0", default-features = false, features = ["transform", "scene"] }
-# Editor main after PR #6: import requests, scene templates and stable selection.
+# The head of editor PR #8 (the ui above, nothing else new); its merge commit replaces it.
 pragma_editor = { git = "https://github.com/razedproduction/pragma.component-editor", rev = "f6d8b8699a9a94ad4c624efd956f0c9970ec854d", version = "=0.0.1" }
 # Physis (pragma.component-physics) master: the fork's rapier3d, stepped once per call (physics
 # needs nothing new for E1, docs/roadmap.md).

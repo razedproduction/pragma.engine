@@ -4,6 +4,7 @@
 //! cargo run -p pragma-editor --release
 //! cargo run -p pragma-editor -- --frames 300       # quit after 300 frames (the CI smoke run)
 //! cargo run -p pragma-editor -- --frames 300 --lose-device 100   # lose the GPU device, recover
+//! cargo run -p pragma-editor --release -- --size 1920x1080   # the size of the window's area
 //! cargo run -p pragma-editor --release -- --demo target/e3   # the scripted session, captured
 //! ```
 //!
@@ -59,11 +60,30 @@ use tracing_subscriber::layer::SubscriberExt;
 struct Args {
     frames: Option<u64>,
     no_vsync: bool,
+    /// The size of the window's area at the start, in points (`--size`).
+    size: Option<LogicalSize>,
     /// The frame in which the GPU device is lost on purpose.
     lose_device: Option<u64>,
     demo: Option<PathBuf>,
     project: Option<PathBuf>,
     import: Option<PathBuf>,
+}
+
+/// `WIDTHxHEIGHT` in points: the size of the window's area at the start.
+fn window_size(value: Option<String>) -> Result<LogicalSize, String> {
+    let error = || "--size needs WIDTHxHEIGHT, as 1920x1080".to_owned();
+    let value = value.ok_or_else(error)?;
+    let (width, height) = value.split_once('x').ok_or_else(error)?;
+    let side = |text: &str| -> Result<f64, String> {
+        match text.parse::<u16>() {
+            Ok(side) if side > 0 => Ok(f64::from(side)),
+            _ => Err(error()),
+        }
+    };
+    Ok(LogicalSize {
+        width: side(width)?,
+        height: side(height)?,
+    })
 }
 
 fn args() -> Result<Args, String> {
@@ -82,13 +102,14 @@ fn args() -> Result<Args, String> {
                 parsed.lose_device = Some(n.ok_or("--lose-device needs a frame")?);
             }
             "--no-vsync" => parsed.no_vsync = true,
+            "--size" => parsed.size = Some(window_size(args.next())?),
             "--demo" => {
                 let dir = args.next().ok_or("--demo needs a directory")?;
                 parsed.demo = Some(dir.into());
             }
             "--help" | "-h" => {
                 return Err(
-                    "usage: pragma-editor [--project DIR] [--import FILE] [--frames N] [--no-vsync] [--lose-device N] [--demo DIR]".to_owned(),
+                    "usage: pragma-editor [--project DIR] [--import FILE] [--frames N] [--no-vsync] [--size WIDTHxHEIGHT] [--lose-device N] [--demo DIR]".to_owned(),
                 );
             }
             other => return Err(format!("unknown argument `{other}` (try --help)")),
@@ -158,10 +179,10 @@ fn run() -> Result<RunSummary, Box<dyn Error>> {
     }
     install_log(&editor.log)?;
     let mut platform = Platform::new(&PlatformConfig::default().with_app_id("pragma-editor"))?;
-    let size = LogicalSize {
+    let size = args.size.unwrap_or(LogicalSize {
         width: 1280.0,
         height: 800.0,
-    };
+    });
     let window = platform
         .create_window(&WindowConfig::new("pragma.engine: editor").with_inner_size(size))?;
     if let Some(out) = &args.demo {
@@ -364,6 +385,19 @@ mod tests {
     };
 
     use super::*;
+
+    #[test]
+    fn a_window_size_is_two_positive_numbers() {
+        let parse = |text: &str| window_size(Some(text.to_owned()));
+        let size = parse("1920x1080").unwrap();
+        assert_eq!((size.width, size.height), (1920.0, 1080.0));
+        for wrong in [
+            "", "1920", "x", "1920x", "0x1080", "-1x5", "1e3x5", "70000x5", "1x2x3",
+        ] {
+            assert!(parse(wrong).is_err(), "{wrong}");
+        }
+        assert!(window_size(None).is_err());
+    }
 
     /// Frames of the platform runner (it carries the editor's control events into the next
     /// frame), one fixed step of time each.

@@ -6,6 +6,7 @@
 //! cargo run -p sandbox -- --pause-at 120    # pause the simulation at frame 120
 //! cargo run -p sandbox --release -- --frames 1200 --no-vsync --layers none   # frame times, no debug layers
 //! cargo run -p sandbox -- --frames 300 --lose-device 100   # lose the GPU device in frame 100, recover
+//! cargo run -p sandbox --release -- --size 1920x1080   # the size of the window's area, in points
 //! cargo run -p sandbox --release -- --demo target/e2   # the scripted session, captured to PNG
 //! ```
 //!
@@ -51,6 +52,8 @@ struct Args {
     frames: Option<u64>,
     pause_at: Option<u64>,
     no_vsync: bool,
+    /// The size of the window's area at the start, in points (`--size`).
+    size: Option<LogicalSize>,
     /// The frame in which the GPU device is lost on purpose (`--lose-device`).
     lose_device: Option<u64>,
     project: Option<std::path::PathBuf>,
@@ -86,6 +89,23 @@ fn layers(list: &str) -> Result<DebugLayers, String> {
     Ok(layers)
 }
 
+/// `WIDTHxHEIGHT` in points: the size of the window's area at the start.
+fn window_size(value: Option<String>) -> Result<LogicalSize, String> {
+    let error = || "--size needs WIDTHxHEIGHT, as 1920x1080".to_owned();
+    let value = value.ok_or_else(error)?;
+    let (width, height) = value.split_once('x').ok_or_else(error)?;
+    let side = |text: &str| -> Result<f64, String> {
+        match text.parse::<u16>() {
+            Ok(side) if side > 0 => Ok(f64::from(side)),
+            _ => Err(error()),
+        }
+    };
+    Ok(LogicalSize {
+        width: side(width)?,
+        height: side(height)?,
+    })
+}
+
 fn args() -> Result<Args, String> {
     let mut parsed = Args::default();
     let mut args = std::env::args().skip(1);
@@ -100,6 +120,7 @@ fn args() -> Result<Args, String> {
             "--pause-at" => parsed.pause_at = Some(number("--pause-at", args.next())?),
             "--lose-device" => parsed.lose_device = Some(number("--lose-device", args.next())?),
             "--no-vsync" => parsed.no_vsync = true,
+            "--size" => parsed.size = Some(window_size(args.next())?),
             "--layers" => {
                 let list = args.next().ok_or("--layers needs a list of layers")?;
                 parsed.layers = Some(layers(&list)?);
@@ -113,7 +134,7 @@ fn args() -> Result<Args, String> {
             }
             "--help" | "-h" => {
                 return Err(
-                    "usage: sandbox [--frames N] [--pause-at N] [--no-vsync] [--lose-device N] [--layers all|none|grid,colliders,contacts,axes,default] [--demo DIR] [--project FILE]"
+                    "usage: sandbox [--frames N] [--pause-at N] [--no-vsync] [--size WIDTHxHEIGHT] [--lose-device N] [--layers all|none|grid,colliders,contacts,axes,default] [--demo DIR] [--project FILE]"
                         .to_owned(),
                 );
             }
@@ -142,10 +163,10 @@ fn main() -> ExitCode {
 fn run() -> Result<RunSummary, Box<dyn Error>> {
     let args = args()?;
     let mut platform = Platform::new(&PlatformConfig::default().with_app_id("pragma-sandbox"))?;
-    let size = LogicalSize {
+    let size = args.size.unwrap_or(LogicalSize {
         width: 1280.0,
         height: 720.0,
-    };
+    });
     let window = platform
         .create_window(&WindowConfig::new("pragma.engine: sandbox").with_inner_size(size))?;
     if let Some(out) = &args.demo {
@@ -322,6 +343,19 @@ mod tests {
     use pragma_engine::renderer::RenderBackend;
 
     use super::*;
+
+    #[test]
+    fn a_window_size_is_two_positive_numbers() {
+        let parse = |text: &str| window_size(Some(text.to_owned()));
+        let size = parse("1920x1080").unwrap();
+        assert_eq!((size.width, size.height), (1920.0, 1080.0));
+        for wrong in [
+            "", "1920", "x", "1920x", "0x1080", "-1x5", "1e3x5", "70000x5", "1x2x3",
+        ] {
+            assert!(parse(wrong).is_err(), "{wrong}");
+        }
+        assert!(window_size(None).is_err());
+    }
 
     const FRAME: Duration = Duration::from_nanos(16_666_667);
 
