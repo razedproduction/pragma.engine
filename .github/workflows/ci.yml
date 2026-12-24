@@ -15,12 +15,13 @@ env:
   RUSTFLAGS: -D warnings
   RUSTDOCFLAGS: -D warnings
 
-# The checks every pragma repository runs on every PR, plus the `clear` example of E0 and the
-# `sandbox` smoke run of E1 on real windows: Win32 with WARP (D3D12), X11 under Xvfb and Wayland
-# under headless weston with lavapipe (Vulkan). E2 adds the sandbox's scripted session with its
-# panels (`--demo`), captured to PNG and assembled into a video; E3 adds `pragma-editor`'s smoke run
-# and its scripted, self-checking session (`--demo`): both sessions are the `engine-e3-media`
-# artifact.
+# The checks every pragma repository runs on every PR, plus real windows on X11 under Xvfb and on
+# Wayland under headless weston: the `clear` example, the `sandbox` and the `pragma-editor` for a
+# number of frames with a lost device in between, and their scripted sessions (`--demo`), captured
+# to PNG and assembled into a video, both in the `engine-e3-media` artifact. They run on the native
+# Vulkan provider and lavapipe under the Khronos validation layer with synchronization validation:
+# any message of it fails the job (DECISIONS.md #39). The Windows runners have no Vulkan driver, so
+# Win32 windows are checked by hand on the reference machine (docs/roadmap.md).
 # Golden images join in their stage (docs/roadmap.md).
 #
 # Unpublished siblings are public git dependencies pinned by `rev`: no token (DECISIONS.md #12).
@@ -43,37 +44,37 @@ jobs:
       - run: cargo test --workspace --all-features
       - run: cargo doc --workspace --no-deps --all-features
 
-      # E0: the `clear` example on real windows and software adapters.
-      - name: clear (Win32, WARP)
-        if: runner.os == 'Windows'
-        run: cargo run -p pragma_engine --example clear -- --frames 120
-      # E1: the sandbox (physics, debug drawing, the renderer) for a number of frames.
-      - name: sandbox (Win32, WARP)
-        if: runner.os == 'Windows'
-        run: cargo run -p sandbox -- --frames 120 --no-vsync
-      # E3: the editor for a number of frames.
-      - name: pragma-editor (Win32, WARP)
-        if: runner.os == 'Windows'
-        run: cargo run -p pragma-editor -- --frames 120 --no-vsync
-      - name: window systems and lavapipe
+      - name: window systems, lavapipe and the validation layer
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb weston \
             libxkbcommon-x11-0 libxkbcommon0 libx11-xcb1 libxcursor1 libxi6 libxrandr2 \
-            libwayland-client0 libwayland-cursor0 libvulkan1 mesa-vulkan-drivers
-      - name: clear and sandbox (X11 under Xvfb, lavapipe)
+            libwayland-client0 libwayland-cursor0 libvulkan1 mesa-vulkan-drivers \
+            vulkan-validationlayers
+      - name: build the programs
+        if: runner.os == 'Linux'
+        run: |
+          cargo build -p sandbox -p pragma-editor
+          cargo build -p pragma_engine --example clear
+      # E0, E1, E3: each for a number of frames; the sandbox and the editor lose their device in
+      # frame 60 and have to recover (DECISIONS.md #40).
+      - name: clear, sandbox and editor (X11 under Xvfb, lavapipe, validation)
         if: runner.os == 'Linux'
         shell: bash
         run: |
           Xvfb :99 -screen 0 1280x1024x24 &
           sleep 1
-          DISPLAY=:99 cargo run -p pragma_engine --example clear -- --frames 120
-          DISPLAY=:99 cargo run -p sandbox -- --frames 120 --no-vsync
-          DISPLAY=:99 cargo run -p pragma-editor -- --frames 120 --no-vsync
+          export DISPLAY=:99
+          run() { python3 tools/validated.py --lavapipe "$@"; }
+          run -- target/debug/examples/clear --frames 120
+          for program in sandbox pragma-editor; do
+            run --expect ", 0 faults" --expect " 1 devices recovered" -- \
+              "target/debug/$program" --frames 120 --no-vsync --lose-device 60
+          done
         env:
           WAYLAND_DISPLAY: ""
-      - name: clear and sandbox (Wayland under headless weston, lavapipe)
+      - name: clear, sandbox and editor (Wayland under headless weston, lavapipe, validation)
         if: runner.os == 'Linux'
         shell: bash
         run: |
@@ -81,9 +82,13 @@ jobs:
           mkdir -p -m 700 "$XDG_RUNTIME_DIR"
           weston --backend=headless --socket=wayland-ci --idle-time=0 &
           for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-ci" ] && break; sleep 0.1; done
-          WAYLAND_DISPLAY=wayland-ci cargo run -p pragma_engine --example clear -- --frames 120
-          WAYLAND_DISPLAY=wayland-ci cargo run -p sandbox -- --frames 120 --no-vsync
-          WAYLAND_DISPLAY=wayland-ci cargo run -p pragma-editor -- --frames 120 --no-vsync
+          export WAYLAND_DISPLAY=wayland-ci
+          run() { python3 tools/validated.py --lavapipe "$@"; }
+          run -- target/debug/examples/clear --frames 120
+          for program in sandbox pragma-editor; do
+            run --expect ", 0 faults" --expect " 1 devices recovered" -- \
+              "target/debug/$program" --frames 120 --no-vsync --lose-device 60
+          done
         env:
           DISPLAY: ""
 
@@ -91,15 +96,14 @@ jobs:
   # layers, time scale, a resize, a 150 % scale factor). E3: the editor's scripted session (a pick
   # in the viewport, the hierarchy, translate and rotate gizmos, the inspector, undo / redo, play /
   # pause / step, a dock tab moved, a resize), which checks itself and fails the job otherwise.
-  # Both read back every frame: screenshots, an MP4 and a GIF each. The software adapter is
-  # required: WARP (D3D12) on Win32, lavapipe on X11 under Xvfb and on Wayland under headless
-  # weston.
+  # Both read back every frame: screenshots, an MP4 and a GIF each. On lavapipe under the
+  # validation layer, on X11 under Xvfb and on Wayland under headless weston.
   media:
     name: ${{ matrix.app }} demo on ${{ matrix.name }} (images, video)
     strategy:
       fail-fast: false
       matrix:
-        name: [win32-warp, x11-lavapipe, wayland-lavapipe]
+        name: [x11-lavapipe, wayland-lavapipe]
         app: [sandbox, editor]
         include:
           - app: sandbox
@@ -108,13 +112,7 @@ jobs:
           - app: editor
             package: pragma-editor
             video: editor_e3
-          - os: windows-latest
-            name: win32-warp
-          - os: ubuntu-latest
-            name: x11-lavapipe
-          - os: ubuntu-latest
-            name: wayland-lavapipe
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     # Optimized, without the slow last step of a release: these runs check behaviour, not speed.
     env:
@@ -124,30 +122,26 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup show
       - uses: Swatinem/rust-cache@v2
-      - name: window systems, lavapipe and ffmpeg
-        if: runner.os == 'Linux'
+      - name: window systems, lavapipe, the validation layer and ffmpeg
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb weston ffmpeg \
             libxkbcommon-x11-0 libxkbcommon0 libx11-xcb1 libxcursor1 libxi6 libxrandr2 \
-            libwayland-client0 libwayland-cursor0 libvulkan1 mesa-vulkan-drivers
-      - name: ffmpeg
-        if: runner.os == 'Windows'
-        run: choco install ffmpeg -y --no-progress
-      - name: demos (Win32, WARP)
-        if: matrix.name == 'win32-warp'
-        run: |
-          cargo run --release -p ${{ matrix.package }} -- --demo target/demo
-      - name: demos (X11 under Xvfb, lavapipe)
+            libwayland-client0 libwayland-cursor0 libvulkan1 mesa-vulkan-drivers \
+            vulkan-validationlayers
+      - name: build
+        run: cargo build --release -p ${{ matrix.package }}
+      - name: demos (X11 under Xvfb, lavapipe, validation)
         if: matrix.name == 'x11-lavapipe'
         shell: bash
         run: |
           Xvfb :99 -screen 0 1600x1000x24 &
           sleep 1
-          DISPLAY=:99 cargo run --release -p ${{ matrix.package }} -- --demo target/demo
+          DISPLAY=:99 python3 tools/validated.py --lavapipe --expect ", 0 faults" -- \
+            target/release/${{ matrix.package }} --demo target/demo
         env:
           WAYLAND_DISPLAY: ""
-      - name: demos (Wayland under headless weston, lavapipe)
+      - name: demos (Wayland under headless weston, lavapipe, validation)
         if: matrix.name == 'wayland-lavapipe'
         shell: bash
         run: |
@@ -155,7 +149,8 @@ jobs:
           mkdir -p -m 700 "$XDG_RUNTIME_DIR"
           weston --backend=headless --socket=wayland-ci --idle-time=0 --width=1600 --height=1000 &
           for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-ci" ] && break; sleep 0.1; done
-          WAYLAND_DISPLAY=wayland-ci cargo run --release -p ${{ matrix.package }} -- --demo target/demo
+          WAYLAND_DISPLAY=wayland-ci python3 tools/validated.py --lavapipe --expect ", 0 faults" -- \
+            target/release/${{ matrix.package }} --demo target/demo
         env:
           DISPLAY: ""
       - name: video
@@ -182,8 +177,8 @@ jobs:
     needs: media
     runs-on: ubuntu-latest
     steps:
-      # One artifact with every platform: `win32-warp/`, `x11-lavapipe/`, `wayland-lavapipe/`,
-      # each with `editor/` and `sandbox/`: shots, an MP4 and a GIF.
+      # One artifact with both window systems: `x11-lavapipe/` and `wayland-lavapipe/`, each with
+      # `editor/` and `sandbox/`: shots, an MP4 and a GIF.
       - uses: actions/upload-artifact/merge@v4
         with:
           name: engine-e3-media

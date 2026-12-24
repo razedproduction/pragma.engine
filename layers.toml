@@ -36,3 +36,20 @@ blake3 = "pure feature, assets ADR 12"
 generator = "via pragma_core -> pragma_sync -> loom, only under cfg(loom) (pragma.core DECISIONS #7, #12); never reaches users' binaries"
 wayland-backend = "via pragma_platform -> winit's Wayland backend: `cc` is a build dependency, run only under its `log` feature, which is off; libwayland is loaded at run time (platform DECISIONS #10, #11)"
 android-activity = "via pragma_platform -> winit, a dependency for Android targets only: not built on the supported targets (platform DECISIONS #11)"
+
+# What Cargo.lock may hold: every feature, every platform and the dev dependencies
+# (DECISIONS.md #39). A name ending in `*` stands for every name that begins so.
+[graph]
+# The GPU is reached through native Vulkan only.
+forbidden = ["wgpu*"]
+# One revision each: their types cross the borders of the components.
+single = [
+    "pragma_core", "pragma_ecs", "pragma_editor", "pragma_input", "pragma_math", "pragma_platform",
+    "pragma_renderer", "pragma_renderer_core", "pragma_rhi", "pragma_rhi_vk", "pragma_runtime",
+    "pragma_ui", "pragma_ui_renderer",
+]
+
+# Crates only the named ones may depend on.
+[graph.only_through]
+# pragma_rhi checks SPIR-V with naga whatever the provider, so it cannot be absent.
+naga = ["pragma_rhi", "pragma_rhi_vk"]
