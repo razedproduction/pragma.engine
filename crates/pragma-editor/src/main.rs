@@ -3,6 +3,7 @@
 //! ```text
 //! cargo run -p pragma-editor --release
 //! cargo run -p pragma-editor -- --frames 300       # quit after 300 frames (the CI smoke run)
+//! cargo run -p pragma-editor -- --frames 300 --lose-device 100   # lose the GPU device, recover
 //! cargo run -p pragma-editor --release -- --demo target/e3   # the scripted session, captured
 //! ```
 //!
@@ -58,6 +59,8 @@ use tracing_subscriber::layer::SubscriberExt;
 struct Args {
     frames: Option<u64>,
     no_vsync: bool,
+    /// The frame in which the GPU device is lost on purpose.
+    lose_device: Option<u64>,
     demo: Option<PathBuf>,
     project: Option<PathBuf>,
     import: Option<PathBuf>,
@@ -74,6 +77,10 @@ fn args() -> Result<Args, String> {
                 let n = args.next().and_then(|v| v.parse().ok());
                 parsed.frames = Some(n.ok_or("--frames needs a number of frames")?);
             }
+            "--lose-device" => {
+                let n = args.next().and_then(|v| v.parse().ok());
+                parsed.lose_device = Some(n.ok_or("--lose-device needs a frame")?);
+            }
             "--no-vsync" => parsed.no_vsync = true,
             "--demo" => {
                 let dir = args.next().ok_or("--demo needs a directory")?;
@@ -81,7 +88,7 @@ fn args() -> Result<Args, String> {
             }
             "--help" | "-h" => {
                 return Err(
-                    "usage: pragma-editor [--project DIR] [--import FILE] [--frames N] [--no-vsync] [--demo DIR]".to_owned(),
+                    "usage: pragma-editor [--project DIR] [--import FILE] [--frames N] [--no-vsync] [--lose-device N] [--demo DIR]".to_owned(),
                 );
             }
             other => return Err(format!("unknown argument `{other}` (try --help)")),
@@ -119,7 +126,7 @@ fn editor() -> Editor {
 /// chatter) and stderr (info and above).
 fn install_log(log: &LogBuffer) -> Result<(), Box<dyn Error>> {
     let quiet = |target: &str| {
-        ["wgpu", "naga", "winit", "calloop", "sctk"]
+        ["naga", "winit", "calloop", "sctk"]
             .iter()
             .any(|p| target.starts_with(p))
     };
@@ -158,9 +165,15 @@ fn run() -> Result<RunSummary, Box<dyn Error>> {
     let window = platform
         .create_window(&WindowConfig::new("pragma.engine: editor").with_inner_size(size))?;
     if let Some(out) = &args.demo {
-        return run_demo(&mut platform, window, editor, out, root);
+        let render = RenderConfig::default()
+            .with_vsync(false)
+            .with_capture(true)
+            .with_device_loss_at(args.lose_device);
+        return run_demo(&mut platform, window, render, editor, out, root);
     }
-    let render = RenderConfig::default().with_vsync(!args.no_vsync);
+    let render = RenderConfig::default()
+        .with_vsync(!args.no_vsync)
+        .with_device_loss_at(args.lose_device);
     let mut app = app(
         AppConfig::default(),
         &platform,
@@ -244,13 +257,13 @@ impl Module for DemoPanel {
 fn run_demo(
     platform: &mut Platform,
     window: WindowId,
+    render: RenderConfig,
     editor: Editor,
     out: &Path,
     root: PathBuf,
 ) -> Result<RunSummary, Box<dyn Error>> {
     let scale = platform.window_info(window)?.scale_factor;
     let log = editor.log.clone();
-    let render = RenderConfig::default().with_vsync(false).with_capture(true);
     let targets = demo::Targets::default();
     let mut script = demo::Script::new(window, targets.clone(), scale);
     let resizes = script.resizes();
@@ -321,8 +334,8 @@ fn report(app: &App) {
     if let Some(stats) = app.world().resource::<RenderStats>() {
         let counters = stats.last.as_ref().map(|r| r.counters);
         println!(
-            "pragma-editor: {} frames presented, {} skipped, {} render warnings; last frame {:?}",
-            stats.presented, stats.skipped, stats.warnings, counters
+            "pragma-editor: {} frames presented, {} skipped, {} render warnings, {} devices recovered; last frame {:?}",
+            stats.presented, stats.skipped, stats.warnings, stats.recoveries, counters
         );
     }
     for fault in app.lifecycle_faults() {

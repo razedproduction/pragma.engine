@@ -17,5 +17,8 @@ pragma_engine_core = { workspace = true }
 pragma_renderer = { workspace = true }
 thiserror = { workspace = true }
 
+[dev-dependencies]
+pragma_platform = { workspace = true, features = ["scripted"] }
+
 [lints]
 workspace = true

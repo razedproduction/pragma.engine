@@ -6,7 +6,7 @@
 //! ```
 //!
 //! The window is cleared to a color that slowly cycles, so a frozen frame is visible at once.
-//! Resize reconfigures the surface; minimize (and an occluded window) skips frames without
+//! Resize reconfigures the surface, at the size the driver tells where it does; minimize (and an occluded window) skips frames without
 //! busy-looping; a DPI change arrives as a resize; closing the window quits cleanly. `--frames N`
 //! quits after N frames (CI runs it under Xvfb and headless Wayland that way). Errors of either
 //! component end the example with a message and a non-zero status, never a panic.
@@ -19,8 +19,8 @@ use pragma_platform::prelude::*;
 use pragma_platform::{Platform, PlatformConfig};
 use pragma_rhi::{
     Backends, Color, CommandEncoder, Device, DeviceDescriptor, Instance, InstanceDescriptor,
-    RenderPassColorAttachment, RenderPassDescriptor, RhiError, Surface, SurfaceConfiguration,
-    SurfaceError,
+    Provider, RenderPassColorAttachment, RenderPassDescriptor, RhiError, Surface,
+    SurfaceConfiguration, SurfaceError,
 };
 
 fn main() -> ExitCode {
@@ -49,9 +49,22 @@ impl Target {
         if self.visible && (size.width, size.height) != (self.config.width, self.config.height) {
             self.config.width = size.width;
             self.config.height = size.height;
-            device.configure_surface(&mut self.surface, &self.config)?;
+            self.configure(device)?;
         }
         Ok(())
+    }
+
+    /// Configures the surface: every frame is `Outdated` until its size is the window's, which the
+    /// driver may know before the window's event arrives. Where it does not tell (Wayland), the
+    /// event's size counts.
+    fn configure(&mut self, device: &mut Device) -> Result<(), RhiError> {
+        match device.surface_capabilities(&self.surface).current_size {
+            // Minimized: no swapchain fits it. The next frame looks again.
+            Some((0, _) | (_, 0)) => return Ok(()),
+            Some((width, height)) => (self.config.width, self.config.height) = (width, height),
+            None => {}
+        }
+        device.configure_surface(&mut self.surface, &self.config)
     }
 }
 
@@ -63,14 +76,15 @@ fn run() -> Result<u64, Box<dyn Error>> {
     let window = platform.create_window(&WindowConfig::new("pragma.engine: clear"))?;
     let size = platform.window_info(window)?.inner_size;
 
-    let instance = Instance::new(&InstanceDescriptor {
-        backends: Backends::VULKAN | Backends::DX12,
+    let desc = InstanceDescriptor {
+        backends: Backends::VULKAN,
         ..InstanceDescriptor::default()
-    });
+    };
+    let instance = Instance::try_new(&desc, Provider::Native)?;
     let surface = instance.create_surface(platform.window_handles(window)?)?;
     // The first adapter that can present to the window.
     let adapter = instance
-        .adapters()
+        .try_adapters()?
         .into_iter()
         .find(|adapter| adapter.surface_capabilities(&surface).is_supported())
         .ok_or("no GPU adapter can present to the window")?;
@@ -79,7 +93,11 @@ fn run() -> Result<u64, Box<dyn Error>> {
         adapter.info().backend,
         adapter.info().name
     );
-    let mut device = adapter.request_device(&DeviceDescriptor::default())?;
+    // What the adapter has: the default limits are above those of small Vulkan devices.
+    let mut device = adapter.request_device(&DeviceDescriptor {
+        required_limits: *adapter.limits(),
+        ..DeviceDescriptor::default()
+    })?;
     let caps = device.surface_capabilities(&surface);
     let format = *caps
         .formats
@@ -138,7 +156,7 @@ fn draw(device: &mut Device, target: &mut Target, frame: u64) -> Result<bool, Rh
     let acquired = match device.acquire_frame(&mut target.surface) {
         Ok(acquired) => acquired,
         Err(RhiError::Surface(SurfaceError::Outdated | SurfaceError::Lost)) => {
-            device.configure_surface(&mut target.surface, &target.config)?;
+            target.configure(device)?;
             device.end_frame()?;
             return Ok(false);
         }

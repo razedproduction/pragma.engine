@@ -13,7 +13,10 @@
 //! - in the render stage its task applies the commands, follows the window's size and renders
 //!   the frame; a minimized window skips rendering (the runtime does not run the render stage
 //!   while the app is suspended). The [`FrameReport`](pragma_renderer::core::FrameReport) lands in
-//!   [`RenderStats`]; a render error is a fault of the module in the runtime's report.
+//!   [`RenderStats`]; a render error is a fault of the module in the runtime's report;
+//! - a lost GPU device is replaced and the frame drawn again on the new one, with everything the
+//!   scene and the UI had. A device that does not come back is tried again a few times over
+//!   some seconds, then reported as [`RenderModuleError::DeviceLost`] (DECISIONS.md #39).
 //!
 //! ```
 //! use pragma_engine_renderer::{RenderBackend, RenderConfig, RenderModule, RenderStats};
@@ -31,6 +34,7 @@
 
 mod error;
 mod extract;
+mod recovery;
 mod resources;
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -43,7 +47,9 @@ use pragma_engine_core::{DebugDraw, MainWindow, register_platform_events};
 use pragma_renderer::core::{RenderFeature, Renderer, RendererDescriptor, SurfaceDesc, SurfaceId};
 use pragma_renderer::d2::UiRenderer;
 use pragma_renderer::d3::{DebugLines, Scene3d, SelectionOutline};
-use pragma_renderer::pragma_rhi::{Backends, Instance, InstanceDescriptor, PresentMode};
+use pragma_renderer::pragma_rhi::{
+    Adapter, Backends, Instance, InstanceDescriptor, PresentMode, Provider, Surface,
+};
 
 pub use error::RenderModuleError;
 pub use pragma_renderer;
@@ -53,6 +59,7 @@ pub use resources::{
 };
 
 use extract::{ExtractState, RenderFrame};
+use recovery::{Next, Recovery};
 
 /// The module's name.
 pub const NAME: &str = "pragma.render";
@@ -61,8 +68,8 @@ pub const NAME: &str = "pragma.render";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RenderBackend {
-    /// The main window ([`MainWindow`]) on Vulkan or Direct3D 12: the first adapter that can
-    /// present to it.
+    /// The main window ([`MainWindow`]) on native Vulkan (1.2 or later): the first adapter that
+    /// can present to it.
     Window,
     /// pragma_rhi's null backend with a surface of this size: everything is validated and
     /// executed on the CPU, nothing is shown. For tests and CI.
@@ -88,6 +95,7 @@ pub struct RenderConfig {
     backend: RenderBackend,
     vsync: bool,
     capture: bool,
+    lose_device_at: Option<u64>,
 }
 
 impl Default for RenderConfig {
@@ -104,10 +112,12 @@ impl RenderConfig {
             backend,
             vsync: true,
             capture: false,
+            lose_device_at: None,
         }
     }
 
-    /// With or without vsync (`Fifo` or `Mailbox`/`Immediate` where supported).
+    /// With or without vsync: `Fifo`, or the first of `Mailbox`, `Immediate` and `Fifo` that the
+    /// window supports.
     #[must_use]
     pub const fn with_vsync(mut self, vsync: bool) -> Self {
         self.vsync = vsync;
@@ -129,6 +139,21 @@ impl RenderConfig {
         self.capture
     }
 
+    /// Loses the GPU device on purpose before `frame` (the runtime's number) is drawn, as a driver
+    /// reset would: tools and CI check the recovery with it (DECISIONS.md #39).
+    /// [`RenderStats::recoveries`] counts the device's return.
+    #[must_use]
+    pub const fn with_device_loss_at(mut self, frame: Option<u64>) -> Self {
+        self.lose_device_at = frame;
+        self
+    }
+
+    /// The frame before which the device is lost on purpose.
+    #[must_use]
+    pub const fn device_loss_at(&self) -> Option<u64> {
+        self.lose_device_at
+    }
+
     /// The backend.
     #[must_use]
     pub const fn backend(&self) -> RenderBackend {
@@ -148,8 +173,44 @@ struct Gpu {
     surface: SurfaceId,
     /// The offscreen mirror for captures.
     capture: Option<SurfaceId>,
+    recovery: Recovery,
+    lose_device_at: Option<u64>,
     // Dropped after the renderer (field order).
-    _instance: Instance,
+    instance: Instance,
+}
+
+impl Gpu {
+    /// A new device for the renderer, on the first adapter that can present to its surface: the
+    /// driver may list others than at the start.
+    fn recover(&mut self) -> Result<(), RenderModuleError> {
+        let surface = self
+            .renderer
+            .surface(self.surface)
+            .ok_or(RenderModuleError::NoAdapter)?;
+        let adapter = presenting(&self.instance, surface)?;
+        Ok(self.renderer.recover(&adapter)?)
+    }
+}
+
+/// The first adapter of `instance` that can present to `surface`.
+fn presenting(instance: &Instance, surface: &Surface) -> Result<Adapter, RenderModuleError> {
+    instance
+        .try_adapters()?
+        .into_iter()
+        .find(|adapter| adapter.surface_capabilities(surface).is_supported())
+        .ok_or(RenderModuleError::NoAdapter)
+}
+
+/// The present mode for a surface with these modes. `Mailbox` is optional in Vulkan, `Fifo` is
+/// always there.
+fn present_mode(vsync: bool, supported: &[PresentMode]) -> PresentMode {
+    if vsync {
+        return PresentMode::Fifo;
+    }
+    [PresentMode::Mailbox, PresentMode::Immediate]
+        .into_iter()
+        .find(|mode| supported.contains(mode))
+        .unwrap_or(PresentMode::Fifo)
 }
 
 type Slot = Arc<Mutex<Option<Gpu>>>;
@@ -242,10 +303,13 @@ impl Module for RenderModule {
             .take();
         drop(cx.world().remove_resource::<RenderAssets>());
         drop(cx.world().remove_resource::<ExtractState>());
-        if let Some(mut gpu) = gpu {
-            gpu.renderer.wait_idle().map_err(RenderModuleError::from)?;
+        match gpu.map(|mut gpu| gpu.renderer.wait_idle()) {
+            // A lost device has nothing left to wait for.
+            Some(Err(error)) if !error.is_device_lost() => {
+                Err(RenderModuleError::from(error).into())
+            }
+            _ => Ok(()),
         }
-        Ok(())
     }
 }
 
@@ -267,73 +331,53 @@ fn create(config: RenderConfig, cx: &mut StartCx<'_>) -> Result<Created, RenderM
             Box::new(UiRenderer::new()),
         ]
     };
-    let present_mode = if config.vsync {
-        PresentMode::Fifo
-    } else {
-        PresentMode::Mailbox
-    };
-    match config.backend {
+    let (instance, surface, window, size) = match config.backend {
         RenderBackend::Window => {
             let main = cx
                 .world()
                 .resource::<MainWindow>()
                 .map(|main| main.clone())
                 .ok_or(RenderModuleError::NoWindow)?;
-            let instance = Instance::new(&InstanceDescriptor {
-                backends: Backends::VULKAN | Backends::DX12,
+            // `Instance::new` knows no native provider: its adapters would be none.
+            let desc = InstanceDescriptor {
+                backends: Backends::VULKAN,
                 ..InstanceDescriptor::default()
-            });
-            let surface = instance.create_surface(main.handles)?;
-            let adapter = instance
-                .adapters()
-                .into_iter()
-                .find(|adapter| adapter.surface_capabilities(&surface).is_supported())
-                .ok_or(RenderModuleError::NoAdapter)?;
-            let mut renderer = Renderer::new(&adapter, &RendererDescriptor::default(), features())?;
-            let size = (main.size.width, main.size.height);
-            let surface = renderer.add_surface(
-                surface,
-                &SurfaceDesc {
-                    width: size.0,
-                    height: size.1,
-                    present_mode,
-                },
-            )?;
-            let capture = mirror(&mut renderer, config, size)?;
-            let gpu = Gpu {
-                renderer,
-                surface,
-                capture,
-                _instance: instance,
             };
-            Ok((gpu, Some(main.id), size))
+            let instance = Instance::try_new(&desc, Provider::Native)?;
+            let surface = instance.create_surface(main.handles)?;
+            let size = (main.size.width, main.size.height);
+            (instance, surface, Some(main.id), size)
         }
         RenderBackend::Null { width, height } => {
-            let instance = Instance::new(&InstanceDescriptor::null());
-            let adapter = instance
-                .adapters()
-                .into_iter()
-                .next()
-                .ok_or(RenderModuleError::NoAdapter)?;
-            let mut renderer = Renderer::new(&adapter, &RendererDescriptor::default(), features())?;
-            let surface = renderer.add_surface(
-                instance.create_null_surface(width, height)?,
-                &SurfaceDesc {
-                    width,
-                    height,
-                    present_mode,
-                },
-            )?;
-            let capture = mirror(&mut renderer, config, (width, height))?;
-            let gpu = Gpu {
-                renderer,
-                surface,
-                capture,
-                _instance: instance,
-            };
-            Ok((gpu, None, (width, height)))
+            let instance = Instance::try_new(&InstanceDescriptor::null(), Provider::Null)?;
+            let surface = instance.create_null_surface(width, height)?;
+            (instance, surface, None, (width, height))
         }
-    }
+    };
+    let adapter = presenting(&instance, &surface)?;
+    let present_mode = present_mode(
+        config.vsync,
+        &adapter.surface_capabilities(&surface).present_modes,
+    );
+    let mut renderer = Renderer::new(&adapter, &RendererDescriptor::default(), features())?;
+    let surface = renderer.add_surface(
+        surface,
+        &SurfaceDesc {
+            width: size.0,
+            height: size.1,
+            present_mode,
+        },
+    )?;
+    let capture = mirror(&mut renderer, config, size)?;
+    let gpu = Gpu {
+        renderer,
+        surface,
+        capture,
+        recovery: Recovery::default(),
+        lose_device_at: config.lose_device_at,
+        instance,
+    };
+    Ok((gpu, window, size))
 }
 
 /// The capture mirror of the window, when captures are on.
@@ -366,19 +410,24 @@ fn render(
     let Some(gpu) = slot.as_mut() else {
         return Ok(RenderOutcome::Skipped);
     };
-    if let Some(commands) = frame.take_commands() {
-        gpu.renderer
-            .apply(commands)
-            .map_err(RenderModuleError::from)?;
+    Ok(render_frame(gpu, pool, frame)?)
+}
+
+fn render_frame(
+    gpu: &mut Gpu,
+    pool: &ThreadPool,
+    frame: &mut RenderFrame,
+) -> Result<RenderOutcome, RenderModuleError> {
+    let commands = frame.take_commands();
+    // Without a device for good, what the frames record would only pile up in the renderer.
+    gpu.recovery.gave_up()?;
+    if let Some(commands) = commands {
+        gpu.renderer.apply(commands)?;
     }
     if let Some((width, height)) = frame.take_resize() {
-        gpu.renderer
-            .resize_surface(gpu.surface, width, height)
-            .map_err(RenderModuleError::from)?;
+        gpu.renderer.resize_surface(gpu.surface, width, height)?;
         if let Some(capture) = gpu.capture {
-            gpu.renderer
-                .resize_surface(capture, width, height)
-                .map_err(RenderModuleError::from)?;
+            gpu.renderer.resize_surface(capture, width, height)?;
         }
     }
     let Some(frame_input) = frame.input() else {
@@ -395,10 +444,41 @@ fn render(
         // Suspended: a minimized window renders nothing (the commands are still applied).
         return Ok(RenderOutcome::Skipped);
     }
-    let report = gpu
-        .renderer
-        .render(pool, &frame_input)
-        .map_err(RenderModuleError::from)?;
+    gpu.recovery.advance(frame.real_delta());
+    if gpu.lose_device_at == Some(frame_input.frame()) {
+        gpu.renderer.simulate_device_loss();
+    }
+    // A device lost in this frame is replaced and the frame drawn again, once: a second loss
+    // waits for the next frame.
+    let mut redrawn = false;
+    let report = loop {
+        if gpu.recovery.is_lost() {
+            match gpu.recovery.step()? {
+                Next::Wait => return Ok(RenderOutcome::Skipped),
+                Next::Try => match gpu.recover() {
+                    Ok(()) => {
+                        gpu.recovery.recovered();
+                        frame.set_recovered();
+                    }
+                    Err(error) => {
+                        gpu.recovery.lost(error);
+                        return Ok(RenderOutcome::Skipped);
+                    }
+                },
+            }
+        }
+        match gpu.renderer.render(pool, &frame_input) {
+            Ok(report) => break report,
+            Err(error) if error.is_device_lost() => {
+                gpu.recovery.lost(error.into());
+                if redrawn {
+                    return Ok(RenderOutcome::Skipped);
+                }
+                redrawn = true;
+            }
+            Err(error) => return Err(error.into()),
+        }
+    };
     let outcome = if report.presented() {
         RenderOutcome::Presented
     } else {
@@ -407,11 +487,15 @@ fn render(
     frame.set_report(report);
     if let (Some(number), Some(capture)) = (frame.capture_requested(), gpu.capture) {
         let (width, height) = frame.size();
-        let rgba = gpu
-            .renderer
-            .read_surface(capture)
-            .map_err(RenderModuleError::from)?;
-        frame.set_captured(CapturedFrame::new(number, width, height, rgba));
+        match gpu.renderer.read_surface(capture) {
+            Ok(rgba) => frame.set_captured(CapturedFrame::new(number, width, height, rgba)),
+            // Lost after the frame was drawn: the capture is gone, the next frame recovers.
+            Err(error) if error.is_device_lost() => gpu.recovery.lost(error.into()),
+            Err(error) => return Err(error.into()),
+        }
     }
     Ok(outcome)
 }
+
+#[cfg(test)]
+mod tests;

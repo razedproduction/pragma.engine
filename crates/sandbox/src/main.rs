@@ -5,6 +5,7 @@
 //! cargo run -p sandbox -- --frames 300      # quit after 300 frames (the CI smoke run)
 //! cargo run -p sandbox -- --pause-at 120    # pause the simulation at frame 120
 //! cargo run -p sandbox --release -- --frames 1200 --no-vsync --layers none   # frame times, no debug layers
+//! cargo run -p sandbox -- --frames 300 --lose-device 100   # lose the GPU device in frame 100, recover
 //! cargo run -p sandbox --release -- --demo target/e2   # the scripted session, captured to PNG
 //! ```
 //!
@@ -50,6 +51,8 @@ struct Args {
     frames: Option<u64>,
     pause_at: Option<u64>,
     no_vsync: bool,
+    /// The frame in which the GPU device is lost on purpose (`--lose-device`).
+    lose_device: Option<u64>,
     project: Option<std::path::PathBuf>,
     demo: Option<std::path::PathBuf>,
     /// The debug layers shown at the start (`--layers`); every layer when `None`.
@@ -95,6 +98,7 @@ fn args() -> Result<Args, String> {
         match arg.as_str() {
             "--frames" => parsed.frames = Some(number("--frames", args.next())?),
             "--pause-at" => parsed.pause_at = Some(number("--pause-at", args.next())?),
+            "--lose-device" => parsed.lose_device = Some(number("--lose-device", args.next())?),
             "--no-vsync" => parsed.no_vsync = true,
             "--layers" => {
                 let list = args.next().ok_or("--layers needs a list of layers")?;
@@ -109,7 +113,7 @@ fn args() -> Result<Args, String> {
             }
             "--help" | "-h" => {
                 return Err(
-                    "usage: sandbox [--frames N] [--pause-at N] [--no-vsync] [--layers all|none|grid,colliders,contacts,axes,default] [--demo DIR] [--project FILE]"
+                    "usage: sandbox [--frames N] [--pause-at N] [--no-vsync] [--lose-device N] [--layers all|none|grid,colliders,contacts,axes,default] [--demo DIR] [--project FILE]"
                         .to_owned(),
                 );
             }
@@ -145,10 +149,20 @@ fn run() -> Result<RunSummary, Box<dyn Error>> {
     let window = platform
         .create_window(&WindowConfig::new("pragma.engine: sandbox").with_inner_size(size))?;
     if let Some(out) = &args.demo {
-        return run_demo(args.frames, &mut platform, window, out, args.project);
+        let render = demo_render().with_device_loss_at(args.lose_device);
+        return run_demo(
+            args.frames,
+            &mut platform,
+            window,
+            render,
+            out,
+            args.project,
+        );
     }
 
-    let render = RenderConfig::default().with_vsync(!args.no_vsync);
+    let render = RenderConfig::default()
+        .with_vsync(!args.no_vsync)
+        .with_device_loss_at(args.lose_device);
     let mut app = app(
         AppConfig::default(),
         &platform,
@@ -203,16 +217,22 @@ fn with_project<'a>(
     }
     Ok(runner)
 }
+
+/// How `--demo` renders: as fast as it can, every frame read back.
+fn demo_render() -> RenderConfig {
+    RenderConfig::default().with_vsync(false).with_capture(true)
+}
+
 /// The scripted session of `--demo`: the window, the panels and the pointer, captured to PNG.
 fn run_demo(
     limit: Option<u64>,
     platform: &mut Platform,
     window: pragma_engine::pragma_platform::WindowId,
+    render: RenderConfig,
     out: &std::path::Path,
     file: Option<std::path::PathBuf>,
 ) -> Result<RunSummary, Box<dyn Error>> {
     let scale = platform.window_info(window)?.scale_factor;
-    let render = RenderConfig::default().with_vsync(false).with_capture(true);
     let targets = panels::DemoTargets::default();
     let mut script = demo::Script::new(window, targets.clone(), scale);
     let resizes = script.resizes();
@@ -269,8 +289,8 @@ fn report(app: &App) {
     if let Some(stats) = app.world().resource::<RenderStats>() {
         let counters = stats.last.as_ref().map(|r| r.counters);
         println!(
-            "sandbox: {} frames presented, {} skipped, {} render warnings; last frame {:?}",
-            stats.presented, stats.skipped, stats.warnings, counters
+            "sandbox: {} frames presented, {} skipped, {} render warnings, {} devices recovered; last frame {:?}",
+            stats.presented, stats.skipped, stats.warnings, stats.recoveries, counters
         );
     }
     if let Some(stats) = app.world().resource::<PhysicsStats>() {

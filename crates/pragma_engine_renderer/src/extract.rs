@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use pragma_engine_core::pragma_ecs::{EcsError, Entity, EventReader, Res, ResMut, View};
 use pragma_engine_core::pragma_math::DVec3;
@@ -43,9 +44,21 @@ pub(crate) struct RenderFrame {
     picks: Vec<QueuedPick>,
     /// The renderer's ids of the picks given to it, for the next `Extract`.
     issued: Vec<(PickTicket, PickRequest)>,
+    /// The real time since the frame before: what the waits of a recovery are measured in.
+    real_delta: Duration,
+    /// Whether the device was recovered in this frame, for the next `Extract`.
+    recovered: bool,
 }
 
 impl RenderFrame {
+    pub(crate) fn real_delta(&self) -> Duration {
+        self.real_delta
+    }
+
+    pub(crate) fn set_recovered(&mut self) {
+        self.recovered = true;
+    }
+
     pub(crate) fn take_commands(&mut self) -> Option<SceneCommands> {
         self.commands
             .get_mut()
@@ -174,6 +187,12 @@ impl ExtractState {
         resized
     }
 
+    /// Follows `window` on the null backend, which has none of its own.
+    #[cfg(test)]
+    pub(crate) fn follow(&mut self, window: WindowId) {
+        self.window = Some(window);
+    }
+
     fn visible(&self) -> bool {
         !self.minimized && !self.occluded && self.size.0 > 0 && self.size.1 > 0
     }
@@ -284,6 +303,9 @@ pub(crate) fn extract(
     if let Some(report) = frame.report.take() {
         stats.record(report);
     }
+    if std::mem::take(&mut frame.recovered) {
+        stats.recoveries = stats.recoveries.saturating_add(1);
+    }
     frame.picks = picks.take_queued();
     if let Some(captured) = frame.captured.take() {
         capture.deliver(captured);
@@ -381,6 +403,7 @@ pub(crate) fn extract(
         time.elapsed_secs(),
         time.delta_secs(),
     ));
+    frame.real_delta = time.real_delta;
     debug_assert!(commands.ids().same_space(&state.ids));
     *frame
         .commands

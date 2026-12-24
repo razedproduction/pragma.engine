@@ -164,6 +164,8 @@ pub struct RenderStats {
     pub skipped: u64,
     /// Warnings since the start.
     pub warnings: u64,
+    /// How often a lost GPU device was replaced since the start.
+    pub recoveries: u64,
     /// The latest report.
     pub last: Option<FrameReport>,
 }
