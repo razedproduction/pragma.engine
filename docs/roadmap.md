@@ -444,14 +444,19 @@ end of this record come first.
 
 **What it does**
 
-- Pins: rhi `9deafd4`, renderer `fc9af58`, ui `5af9723`, editor `f6d8b86` (the head of editor PR #8:
-  its merge commit replaces it). Math, runtime, platform and input stay. One revision of each.
+- Pins: rhi `9deafd4`, renderer `fc9af58`, ui `5af9723`, editor `09c9f8d` (the merge of editor
+  PR #8). Math, runtime, platform and input stay. One revision of each.
 - `RenderModule` and the `clear` example open windows with `Provider::Native`. Headless runs keep
   the null provider.
 - A lost device is recovered inside the frame, with a bound of five tries.
 - Fixed on the way, wrong on `main` too: what was recorded while the window was minimized (meshes,
   textures, objects, UI pages) never reached the renderer. The app kept running and overwrote each
   frame that was not drawn.
+- While the window is out of sight, nothing of the world and the UI is recorded (DECISIONS #41,
+  from the coordinator's review of `7cb150c`). Each frame added to a list that nobody read: for a
+  covered window on `main` too, for a minimized one since the fix above. Reproduced: a sandbox
+  covered for 27 s without vsync grew from 217 MB to 4.3 GB. Now it stays at 213.5 MB, the editor
+  at 208.8 MB.
 - `--size` and `--lose-device` in both programs, `tools/validated.py`, `[graph]` in `layers.toml`.
 
 **API impact.** `RenderModuleError` (non-exhaustive) gains `Provider` and `DeviceLost`,
@@ -479,28 +484,32 @@ error; on `main` it could run on Direct3D 12.
 
 **Checks** (Linux, lavapipe, Rust 1.99.0)
 
-- Format, Clippy, rustdoc, 77 tests and doctests, Rust 1.89 all targets and doctests, the audit and
-  cargo-deny pass. The task named
-  1.88: the workspace asks for 1.89 since E1, for the dependencies of physics (#19), and 1.88 refuses
-  it, on `main` too.
+- Format, Clippy, rustdoc, 80 tests and doctests, Rust 1.89 all targets and doctests, the audit and
+  cargo-deny pass. The task named 1.88: the workspace asks for 1.89 since E1, for the dependencies
+  of physics (#19), and 1.88 refuses it, on `main` too.
 - New tests on the null device: the order of present modes, recovery inside the frame, a device that
   stays lost, a driver that returns later, an outdated and a zero-sized surface, recording while
-  suspended (renderer and UI). With the behaviour
-  taken out, the tests of the recovery in the frame, of the lasting loss and of the suspended
-  recording fail.
+  suspended (renderer and UI). With the behaviour taken out, the tests of the recovery in the frame,
+  of the lasting loss and of the suspended recording fail.
+- A window out of sight, suspended with both policies, covered and without a size: with a moving
+  object and a moving camera 300 frames record nothing, and the first frame drawn again sends as
+  much after 300 as after 5. The object is at its last place, one despawned meanwhile (with its
+  mesh) is gone, one spawned is there. Picks wait no longer than their tickets. Each part taken out
+  fails its test.
 - `clear`, sandbox and editor on X11 (Xvfb) and Wayland (headless weston), with a device lost in
   frame 60, and both scripted sessions on both, also at 1920×1080 on X11: no message of the
   validation layer with synchronization validation, no fault.
 - By synthetic input on X11 with a window manager, validated: a resize, twenty resizes in a second,
-  minimize and restore, four times, a pick and a pick on nothing in the viewport, typing in
-  the inspector, Alt+F4.
+  minimize and restore, four times, covered by another window and uncovered, Alt+F4. On `7cb150c`
+  also a pick and a pick on nothing in the viewport and typing in the inspector.
 - Pictures of the sessions against `main`, times masked. Sandbox: at most 14 pixels of a frame
   differ, those of collider lines lying on faces. Editor: at most 48 pixels by 1/255 in the
   sampled frames, except three frames in which the inspector appears one frame sooner, with the pick.
-  A session that loses its device in the middle gives the same pictures as one that does not. Two runs may
-  also differ by one frame at a resize: the X server chooses when to deliver it.
+  A session that loses its device in the middle gives the same pictures as one that does not, and
+  so do the sessions before and after #41. Two runs may also differ by one frame at a resize: the X
+  server chooses when to deliver it.
 - Frame times at 1920×1080 on lavapipe (4 cores), mean of the real time, two runs each of 110
-  frames. All layers: 44.8 and 44.2 ms on `main`, 43.9 and 44.5 ms here. No layers: 32.2 and 34.1 ms
+  frames, at `7cb150c`. All layers: 44.8 and 44.2 ms on `main`, 43.9 and 44.5 ms here. No layers: 32.2 and 34.1 ms
   on `main`, 31.7 and 31.6 ms here. The same within the spread. The frame that recovers takes about
   0.5 s.
 - `Cargo.lock` holds no wgpu. naga 30.0.1 comes from `pragma_rhi` and `pragma_rhi_vk`, which check
@@ -525,8 +534,9 @@ error; on `main` it could run on Direct3D 12.
   sandbox ends at once.
 - Should the module replace a lost surface? Proposal: yes, from the handles of `MainWindow`, once
   the renderer reports `WindowGone` for a window that is still open.
-- A window that is covered but not minimized is not drawn, while its commands wait in the
-  renderer's queues (also on `main`). Proposal: the renderer applies commands without an image.
+- A covered window that is not minimized runs frames as fast as it can, because nothing waits for a
+  present (also on `main`). Proposal: the runner sleeps in the platform for it as it does for a
+  minimized one, but shorter, so that the simulation keeps its pace.
 - `render` returns a new report each frame, which allocates (also on `main`). Proposal: use the
   renderer's `render_into` with a kept report, as a separate change.
 - The programs exit with success after module faults, so CI reads their last line. Proposal: exit

@@ -9,7 +9,7 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 - **Breaking:** the engine draws through the native Vulkan provider of `pragma_rhi` and needs a
   Vulkan 1.2 driver. wgpu and with it Direct3D 12 are gone from the tree (DECISIONS #39).
   `RenderModuleError` gains `Provider` and `DeviceLost`, `RenderStats` gains `recoveries`.
-- Pins: rhi `9deafd4`, renderer `fc9af58`, ui `5af9723`, editor `f6d8b86`. With the renderer:
+- Pins: rhi `9deafd4`, renderer `fc9af58`, ui `5af9723`, editor `09c9f8d`. With the renderer:
   objects smaller than a pixel and objects outside a camera's view are not drawn, and the draw
   counters count what each view draws.
 - Without vsync the first of `Mailbox`, `Immediate` and `Fifo` that the surface supports is used.
@@ -28,7 +28,9 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 ### Fixed
 
 - Meshes, textures and objects recorded while the window was minimized were lost: they now reach the
-  renderer after the restore. UI events of that time are kept too, and debug shapes do not pile up.
+  renderer after the restore. UI events of that time are kept too.
+- The memory of a program with a covered window grew without a bound. While the window is covered or
+  minimized, the state of the world is not recorded and the UI runs no frame (DECISIONS #41).
 
 ### Added
 
