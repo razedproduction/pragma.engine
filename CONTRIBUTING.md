@@ -17,12 +17,18 @@ CI also runs the tests on the MSRV:
 cargo +1.89 test --workspace --all-features --all-targets
 ```
 
-CI also runs the `clear` example and the sandbox on real windows (Win32 with WARP, X11 under Xvfb
-and Wayland under headless weston with lavapipe):
+CI also runs the `clear` example, the sandbox and the editor on real windows (X11 under Xvfb and
+Wayland under headless weston) on lavapipe, under the Khronos validation layer with
+synchronization validation. Any message of the layer fails the job, and so does a fault of a module:
 
 ```bash
-cargo run -p sandbox -- --frames 120 --no-vsync
+python tools/validated.py --lavapipe --expect ", 0 faults" -- cargo run -p sandbox -- --frames 120 --no-vsync --lose-device 60
 ```
+
+`--lose-device N` loses the GPU device in frame N, which the engine has to recover from
+(DECISIONS #40). Without `--lavapipe` the same line runs on the machine's own driver. The hosted
+Windows runners have no Vulkan driver: a change to windows, surfaces or the GPU path needs a run on
+a Windows PC, with the list in `docs/roadmap.md`.
 
 Golden images join this list in their stage (`docs/roadmap.md`).
 
