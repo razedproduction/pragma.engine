@@ -1038,7 +1038,6 @@ dependencies = [
  "rustc-hash",
  "spirv",
  "thiserror 2.0.21",
- "unicode-ident",
 ]
 
 [[package]]
@@ -1654,9 +1653,9 @@ dependencies = [
 
 [[package]]
 name = "pragma_ecs"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "23822f6312cb6d1a331551599bfab69c5fbcba95a83265ea332d61366e7fa0f1"
+checksum = "1743be568f8b60afd1d35f9a6d83a9060d254dccd82e62f12669f39d03256a3f"
 dependencies = [
  "pragma_core",
  "thiserror 2.0.21",
@@ -1665,7 +1664,7 @@ dependencies = [
 [[package]]
 name = "pragma_editor"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-editor?rev=09c9f8d4fc40f200779c8b9772aa688b314594be#09c9f8d4fc40f200779c8b9772aa688b314594be"
+source = "git+https://github.com/razedproduction/pragma.component-editor?rev=1e8e45f6867747d1d0656dbf23e7cada40f50452#1e8e45f6867747d1d0656dbf23e7cada40f50452"
 dependencies = [
  "pragma_editor_core",
  "pragma_editor_panels",
@@ -1677,7 +1676,7 @@ dependencies = [
 [[package]]
 name = "pragma_editor_core"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-editor?rev=09c9f8d4fc40f200779c8b9772aa688b314594be#09c9f8d4fc40f200779c8b9772aa688b314594be"
+source = "git+https://github.com/razedproduction/pragma.component-editor?rev=1e8e45f6867747d1d0656dbf23e7cada40f50452#1e8e45f6867747d1d0656dbf23e7cada40f50452"
 dependencies = [
  "pragma_ecs",
  "pragma_math",
@@ -1690,7 +1689,7 @@ dependencies = [
 [[package]]
 name = "pragma_editor_panels"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-editor?rev=09c9f8d4fc40f200779c8b9772aa688b314594be#09c9f8d4fc40f200779c8b9772aa688b314594be"
+source = "git+https://github.com/razedproduction/pragma.component-editor?rev=1e8e45f6867747d1d0656dbf23e7cada40f50452#1e8e45f6867747d1d0656dbf23e7cada40f50452"
 dependencies = [
  "pragma_editor_core",
  "pragma_ui",
@@ -1884,7 +1883,7 @@ dependencies = [
 [[package]]
 name = "pragma_renderer"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-renderer?rev=fc9af58c157786f5eaf1a283ee4c2f840b24f3e6#fc9af58c157786f5eaf1a283ee4c2f840b24f3e6"
+source = "git+https://github.com/razedproduction/pragma.component-renderer?rev=6bd7baaa5d5441f9809f7da2988941c359704501#6bd7baaa5d5441f9809f7da2988941c359704501"
 dependencies = [
  "pragma_renderer_2d",
  "pragma_renderer_3d",
@@ -1894,7 +1893,7 @@ dependencies = [
 [[package]]
 name = "pragma_renderer_2d"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-renderer?rev=fc9af58c157786f5eaf1a283ee4c2f840b24f3e6#fc9af58c157786f5eaf1a283ee4c2f840b24f3e6"
+source = "git+https://github.com/razedproduction/pragma.component-renderer?rev=6bd7baaa5d5441f9809f7da2988941c359704501#6bd7baaa5d5441f9809f7da2988941c359704501"
 dependencies = [
  "pragma_math",
  "pragma_renderer_core",
@@ -1904,7 +1903,7 @@ dependencies = [
 [[package]]
 name = "pragma_renderer_3d"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-renderer?rev=fc9af58c157786f5eaf1a283ee4c2f840b24f3e6#fc9af58c157786f5eaf1a283ee4c2f840b24f3e6"
+source = "git+https://github.com/razedproduction/pragma.component-renderer?rev=6bd7baaa5d5441f9809f7da2988941c359704501#6bd7baaa5d5441f9809f7da2988941c359704501"
 dependencies = [
  "pragma_math",
  "pragma_renderer_core",
@@ -1913,7 +1912,7 @@ dependencies = [
 [[package]]
 name = "pragma_renderer_core"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-renderer?rev=fc9af58c157786f5eaf1a283ee4c2f840b24f3e6#fc9af58c157786f5eaf1a283ee4c2f840b24f3e6"
+source = "git+https://github.com/razedproduction/pragma.component-renderer?rev=6bd7baaa5d5441f9809f7da2988941c359704501#6bd7baaa5d5441f9809f7da2988941c359704501"
 dependencies = [
  "half",
  "pragma_math",
@@ -1924,8 +1923,8 @@ dependencies = [
 
 [[package]]
 name = "pragma_rhi"
-version = "1.2.0"
-source = "git+https://github.com/razedproduction/pragma.component-rhi?rev=9deafd4d059f5ce30651aab5b105dde17ace40d1#9deafd4d059f5ce30651aab5b105dde17ace40d1"
+version = "2.0.0"
+source = "git+https://github.com/razedproduction/pragma.component-rhi?rev=99f00d2987da745e64bf9158c67af78c07febaaf#99f00d2987da745e64bf9158c67af78c07febaaf"
 dependencies = [
  "bitflags 2.13.2",
  "naga",
@@ -1938,8 +1937,8 @@ dependencies = [
 
 [[package]]
 name = "pragma_rhi_vk"
-version = "1.2.0"
-source = "git+https://github.com/razedproduction/pragma.component-rhi?rev=9deafd4d059f5ce30651aab5b105dde17ace40d1#9deafd4d059f5ce30651aab5b105dde17ace40d1"
+version = "2.0.0"
+source = "git+https://github.com/razedproduction/pragma.component-rhi?rev=99f00d2987da745e64bf9158c67af78c07febaaf#99f00d2987da745e64bf9158c67af78c07febaaf"
 dependencies = [
  "ash",
  "naga",
@@ -2045,7 +2044,7 @@ dependencies = [
 [[package]]
 name = "pragma_ui"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-ui?rev=5af97230e576462b0f7a1d8ad887fd0112aa57e5#5af97230e576462b0f7a1d8ad887fd0112aa57e5"
+source = "git+https://github.com/razedproduction/pragma.component-ui?rev=a8fb4215cf03f3756f05dcbb072f74f12204178c#a8fb4215cf03f3756f05dcbb072f74f12204178c"
 dependencies = [
  "pragma_ui_runtime",
  "pragma_ui_widgets",
@@ -2054,7 +2053,7 @@ dependencies = [
 [[package]]
 name = "pragma_ui_core"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-ui?rev=5af97230e576462b0f7a1d8ad887fd0112aa57e5#5af97230e576462b0f7a1d8ad887fd0112aa57e5"
+source = "git+https://github.com/razedproduction/pragma.component-ui?rev=a8fb4215cf03f3756f05dcbb072f74f12204178c#a8fb4215cf03f3756f05dcbb072f74f12204178c"
 dependencies = [
  "libm",
  "pragma_core",
@@ -2064,7 +2063,7 @@ dependencies = [
 [[package]]
 name = "pragma_ui_layout"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-ui?rev=5af97230e576462b0f7a1d8ad887fd0112aa57e5#5af97230e576462b0f7a1d8ad887fd0112aa57e5"
+source = "git+https://github.com/razedproduction/pragma.component-ui?rev=a8fb4215cf03f3756f05dcbb072f74f12204178c#a8fb4215cf03f3756f05dcbb072f74f12204178c"
 dependencies = [
  "libm",
  "pragma_ui_core",
@@ -2073,7 +2072,7 @@ dependencies = [
 [[package]]
 name = "pragma_ui_paint"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-ui?rev=5af97230e576462b0f7a1d8ad887fd0112aa57e5#5af97230e576462b0f7a1d8ad887fd0112aa57e5"
+source = "git+https://github.com/razedproduction/pragma.component-ui?rev=a8fb4215cf03f3756f05dcbb072f74f12204178c#a8fb4215cf03f3756f05dcbb072f74f12204178c"
 dependencies = [
  "libm",
  "pragma_ui_core",
@@ -2082,7 +2081,7 @@ dependencies = [
 [[package]]
 name = "pragma_ui_renderer"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-ui?rev=5af97230e576462b0f7a1d8ad887fd0112aa57e5#5af97230e576462b0f7a1d8ad887fd0112aa57e5"
+source = "git+https://github.com/razedproduction/pragma.component-ui?rev=a8fb4215cf03f3756f05dcbb072f74f12204178c#a8fb4215cf03f3756f05dcbb072f74f12204178c"
 dependencies = [
  "pragma_renderer",
  "pragma_ui_core",
@@ -2092,7 +2091,7 @@ dependencies = [
 [[package]]
 name = "pragma_ui_runtime"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-ui?rev=5af97230e576462b0f7a1d8ad887fd0112aa57e5#5af97230e576462b0f7a1d8ad887fd0112aa57e5"
+source = "git+https://github.com/razedproduction/pragma.component-ui?rev=a8fb4215cf03f3756f05dcbb072f74f12204178c#a8fb4215cf03f3756f05dcbb072f74f12204178c"
 dependencies = [
  "libm",
  "pragma_ui_core",
@@ -2105,7 +2104,7 @@ dependencies = [
 [[package]]
 name = "pragma_ui_style"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-ui?rev=5af97230e576462b0f7a1d8ad887fd0112aa57e5#5af97230e576462b0f7a1d8ad887fd0112aa57e5"
+source = "git+https://github.com/razedproduction/pragma.component-ui?rev=a8fb4215cf03f3756f05dcbb072f74f12204178c#a8fb4215cf03f3756f05dcbb072f74f12204178c"
 dependencies = [
  "pragma_ui_core",
 ]
@@ -2113,7 +2112,7 @@ dependencies = [
 [[package]]
 name = "pragma_ui_text"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-ui?rev=5af97230e576462b0f7a1d8ad887fd0112aa57e5#5af97230e576462b0f7a1d8ad887fd0112aa57e5"
+source = "git+https://github.com/razedproduction/pragma.component-ui?rev=a8fb4215cf03f3756f05dcbb072f74f12204178c#a8fb4215cf03f3756f05dcbb072f74f12204178c"
 dependencies = [
  "harfrust",
  "libm",
@@ -2126,7 +2125,7 @@ dependencies = [
 [[package]]
 name = "pragma_ui_widgets"
 version = "0.0.1"
-source = "git+https://github.com/razedproduction/pragma.component-ui?rev=5af97230e576462b0f7a1d8ad887fd0112aa57e5#5af97230e576462b0f7a1d8ad887fd0112aa57e5"
+source = "git+https://github.com/razedproduction/pragma.component-ui?rev=a8fb4215cf03f3756f05dcbb072f74f12204178c#a8fb4215cf03f3756f05dcbb072f74f12204178c"
 dependencies = [
  "pragma_ui_runtime",
 ]

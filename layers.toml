@@ -41,7 +41,7 @@ android-activity = "via pragma_platform -> winit, a dependency for Android targe
 # (DECISIONS.md #39). A name ending in `*` stands for every name that begins so.
 [graph]
 # The GPU is reached through native Vulkan only.
-forbidden = ["wgpu*"]
+forbidden = ["wgpu*", "d3d12*", "gpu-allocator", "pollster"]
 # One revision each: their types cross the borders of the components.
 single = [
     "pragma_core", "pragma_ecs", "pragma_editor", "pragma_input", "pragma_math", "pragma_platform",

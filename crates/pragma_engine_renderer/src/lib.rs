@@ -345,7 +345,7 @@ fn create(config: RenderConfig, cx: &mut StartCx<'_>) -> Result<Created, RenderM
                 .resource::<MainWindow>()
                 .map(|main| main.clone())
                 .ok_or(RenderModuleError::NoWindow)?;
-            // `Instance::new` knows no native provider: its adapters would be none.
+            // `try_new` tells why there is no Vulkan here, `new` would only list no adapters.
             let desc = InstanceDescriptor {
                 backends: Backends::VULKAN,
                 ..InstanceDescriptor::default()

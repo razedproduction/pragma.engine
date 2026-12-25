@@ -9,9 +9,10 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 - **Breaking:** the engine draws through the native Vulkan provider of `pragma_rhi` and needs a
   Vulkan 1.2 driver. wgpu and with it Direct3D 12 are gone from the tree (DECISIONS #39).
   `RenderModuleError` gains `Provider` and `DeviceLost`, `RenderStats` gains `recoveries`.
-- Pins: rhi `9deafd4`, renderer `fc9af58`, ui `5af9723`, editor `09c9f8d`. With the renderer:
-  objects smaller than a pixel and objects outside a camera's view are not drawn, and the draw
-  counters count what each view draws.
+- Pins: rhi `99f00d2` (2.0.0, which has no wgpu at all), renderer `6bd7baa`, ui `a8fb421`, editor
+  `1e8e45f`, and `pragma_ecs` 1.1.1 (DECISIONS #42). With the renderer: objects smaller than a
+  pixel and objects outside a camera's view are not drawn, and the draw counters count what each
+  view draws.
 - Without vsync the first of `Mailbox`, `Immediate` and `Fifo` that the surface supports is used.
 - CI runs the windows on lavapipe under the Vulkan validation layer, with a lost device in between.
   The WARP runs on Windows are gone; `tools/audit_workspace.py` checks `[graph]` in `layers.toml`.
@@ -27,6 +28,10 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioni
 
 ### Fixed
 
+- UI pages (glyphs, icons) that were being uploaded when the GPU device was lost stayed missing or
+  old after the recovery (fixed in the renderer).
+- An object or a light that waited for room on a small device appears as soon as a place is freed
+  (fixed in the renderer).
 - Meshes, textures and objects recorded while the window was minimized were lost: they now reach the
   renderer after the restore. UI events of that time are kept too.
 - The memory of a program with a covered window grew without a bound. While the window is covered or
