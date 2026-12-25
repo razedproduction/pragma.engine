@@ -676,6 +676,18 @@ catching panics), M5 (settings, pacing); renderer clustered lighting, PBR tiers,
 lighting, effects; UI PSS, animation, accessibility, localization, bidi; audio, AI, animation;
 the character and vehicle plugins; physics M1 and beyond (they continue in parallel).
 
+## Decided for after the components (2026-12-25)
+
+The owner's decisions; no stage is assigned yet. The components come first.
+
+- **A lamp and its glass together**: one source for color and state of a light and of the emission of its fixture.
+- **Lamps by the time of day**: a light marked for the night is switched with the sun, not all in the same
+  frame. Needs a time of day in the engine, which also drives the renderer's sky.
+- **Photo mode**: free camera, exposure, depth of field, pictures larger than the screen. Needs depth of
+  field and tiled pictures from the renderer, and a panel of the editor.
+- **Files watched for hot reload** of shaders, materials and textures; the renderer compiles in the background.
+- **Prefabs** come with the runtime (M4b) and the editor (M3); this repository reads and writes their files.
+
 ## Ideas (not planned)
 
 Ideas the owner has mentioned for later. They are **not decisions and not planned work**: nothing
