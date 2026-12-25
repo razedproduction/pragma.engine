@@ -646,12 +646,28 @@ the rest of what wgpu brought. No code changes besides one comment.
 **Checks** (Windows 10, Rust 1.99.0): format, Clippy, rustdoc, 80 tests and doctests, Rust 1.89 all
 targets and doctests, and the audit pass. In cargo-deny bans, licenses and sources pass.
 
+**On Windows 10 with a GTX 650** (driver 475.14, 1920×1080, `037ed68` against `main`)
+
+- Both scripted sessions: 0 faults, every check of the editor's session passed. All 23 stills and
+  every 40th frame of the videos were compared by pixel: only the measured times in the panels
+  and, in the first frame, the mouse pointer differ.
+- With the validation layer, synchronization validation and a device lost in frame 100: no message,
+  one recovery in each program.
+- Frame times of the sandbox as it ships (thin LTO), mean of the real time, three runs each in
+  turns. All layers: 3.11 to 3.17 ms on `main`, 3.10 to 3.19 ms here. No layers: 2.13 to 2.21 ms on
+  `main`, 2.17 to 2.21 ms here. The same within the spread.
+- Private memory: constant over 8 s minimized, sandbox 115 MB, editor 102 MB. After 200 resizes and
+  4 s of rest the sandbox holds 120 MB, as `main` does.
+
 **Gaps**
 
 - cargo-deny 0.20.2 on the local machine reports RUSTSEC-2026-0192: `ttf-parser` is unmaintained, no
   vulnerability. It comes through winit's Wayland title bar (`pragma_platform`) and is reported for
   `main` too. The way out belongs to pragma.component-platform.
-- Not yet run on the GTX 650.
+- Without LTO the sandbox's `render` stage takes about 0.13 ms more than before. About a third of it
+  is `ByteWriter` in `pragma_renderer_core`, whose methods are no longer inlined across crates: to
+  be marked `#[inline]` with the next renderer change. The rest was not traced.
+- The window was resized and minimized by a script, not by hand.
 
 ## Deferred
 
