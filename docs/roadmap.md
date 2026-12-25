@@ -626,6 +626,33 @@ and need nobody. The total of 20 minutes depends on them and was not measured on
 
 6. Clean up: `git worktree remove --force ..\engine-main`, then the same for `..\engine-native`.
 
+### Vulkan only, with pragma_rhi 2.0.0 (review record, 2026-12-25)
+
+Branch `codex/engine-vulkan-only` from `main` (`530187f`), DECISIONS #42.
+
+**What it does.** The pins move together: rhi `99f00d2` (2.0.0), renderer `6bd7baa`, ui `a8fb421`,
+editor `1e8e45f` (the merge of editor PR #9), `pragma_ecs` 1.1.1. `[graph]` in `layers.toml` forbids
+the rest of what wgpu brought. No code changes besides one comment.
+
+**API impact.** None of the engine's own. A program that names `pragma_rhi` moves its pin along.
+
+**Behaviour that changes without a compile error**
+
+- `Instance::new` opens a GPU by default again. The engine uses `try_new` for windows and
+  `InstanceDescriptor::null()` for headless runs, so nothing changes here.
+- The known renderer bug in the record above (UI page commands lost when the device dies during
+  their upload) is fixed in the renderer.
+
+**Checks** (Windows 10, Rust 1.99.0): format, Clippy, rustdoc, 80 tests and doctests, Rust 1.89 all
+targets and doctests, and the audit pass. In cargo-deny bans, licenses and sources pass.
+
+**Gaps**
+
+- cargo-deny 0.20.2 on the local machine reports RUSTSEC-2026-0192: `ttf-parser` is unmaintained, no
+  vulnerability. It comes through winit's Wayland title bar (`pragma_platform`) and is reported for
+  `main` too. The way out belongs to pragma.component-platform.
+- Not yet run on the GTX 650.
+
 ## Deferred
 
 Not needed for the editor and kept in the components' own order: runtime M2 (supervisor beyond
@@ -662,30 +689,3 @@ lines, rich spans, popups) and come after E3.
 | A slice's API shape differs from the final one and forces rewrites | Slices implement the designed public types; only internals are simplified |
 | Reflection designed three times (scenes, inspector, property grid) | One ADR before E3 (DECISIONS #7) |
 | Integration modules drift from the runtime's phases | Runtime phases and the `Module` contract are fixed in runtime M1; modules here follow it |
-
-### Vulkan only, with pragma_rhi 2.0.0 (review record, 2026-12-25)
-
-Branch `codex/engine-vulkan-only` from `main` (`530187f`), DECISIONS #42.
-
-**What it does.** The pins move together: rhi `99f00d2` (2.0.0), renderer `6bd7baa`, ui `a8fb421`,
-editor `1e8e45f` (the merge of editor PR #9), `pragma_ecs` 1.1.1. `[graph]` in `layers.toml` forbids
-the rest of what wgpu brought. No code changes besides one comment.
-
-**API impact.** None of the engine's own. A program that names `pragma_rhi` moves its pin along.
-
-**Behaviour that changes without a compile error**
-
-- `Instance::new` opens a GPU by default again. The engine uses `try_new` for windows and
-  `InstanceDescriptor::null()` for headless runs, so nothing changes here.
-- The known renderer bug in the record above (UI page commands lost when the device dies during
-  their upload) is fixed in the renderer.
-
-**Checks** (Windows 10, Rust 1.99.0): format, Clippy, rustdoc, 80 tests and doctests, Rust 1.89 all
-targets and doctests, and the audit pass. In cargo-deny bans, licenses and sources pass.
-
-**Gaps**
-
-- cargo-deny 0.20.2 on the local machine reports RUSTSEC-2026-0192: `ttf-parser` is unmaintained, no
-  vulnerability. It comes through winit's Wayland title bar (`pragma_platform`) and is reported for
-  `main` too. The way out belongs to pragma.component-platform.
-- Not yet run on the GTX 650.
