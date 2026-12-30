@@ -712,8 +712,8 @@ before all other work on the engine: the more is built on the assembly, the dear
       turned under a parent with an uneven scale the shape is wrong then, and nothing says so. The renderer gets a way to take the whole matrix first (its M6a);
       then the engine passes it on. Physics says in an error or a warning which shapes it cannot take so.
 - [ ] **Large worlds.** `GlobalTransform` is `f32`: 1000 km from the origin its step is 6 cm, and the `f64` of the renderer cannot bring that
-      back. The answer is the floating origin of the runtime (its DECISIONS #21, open in its M3); the engine passes it on to
-      the renderer and physics. Test: a movement of 1 cm at the origin and 1000 km away looks the same.
+      back. The direction is places in `f64` in the runtime (its DECISIONS #55, M3), measured first; the engine passes them
+      on to the renderer and physics. Test: a movement of 1 cm at the origin and 1000 km away looks the same.
 - [ ] **A budget in bytes for `ScreenCapture`.** It keeps up to 8 frames that nobody took: 253 MiB at 3840 by 2160. The program sets the budget;
       what is over it is dropped, the oldest first as now, and counted.
 
