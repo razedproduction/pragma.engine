@@ -676,6 +676,50 @@ catching panics), M5 (settings, pacing); renderer clustered lighting, PBR tiers,
 lighting, effects; UI PSS, animation, accessibility, localization, bidi; audio, AI, animation;
 the character and vehicle plugins; physics M1 and beyond (they continue in parallel).
 
+## First after the components: an assembly that is open (2026-12-30)
+
+An outside review of the code found three places where the assembly decides for the developer, against the
+principle (DECISIONS #43). They were checked in the code and are right; nothing was measured. The owner puts this
+before all other work on the engine: the more is built on the assembly, the dearer the change.
+
+- [ ] **Own rendering through the public API.** `create()` of `pragma_engine_renderer` has a fixed list (`Scene3d`,
+      `SelectionOutline`, `DebugLines`, `UiRenderer`), and what is sent to the renderer expects `Scene3d`. A program gives its
+      own list of `RenderFeature`s, may leave out or replace each of them, and may send its own data. After a lost device
+      its features come back like ours.
+- [ ] **The settings of the renderer are open.** `RenderConfig` has only the backend, vsync, the capture and the loss of a
+      device for tests. A program sets the level of quality and each setting of the renderer, at the start and at run time;
+      what cannot be had is an error that says what is missing, never another level in silence.
+- [ ] **Modules by choice.** `pragma_engine` always needs physics, input, the platform, the renderer, assets and UI, and
+      `modules()` adds nearly all of them. They become Cargo features and a set that a program can take apart; the full set stays the
+      ready choice, and the editor uses it.
+- [ ] **Five builds in CI**, so that the freedom does not get lost again:
+
+| Build | It is right when |
+|---|---|
+| least | the runtime runs an empty loop without a window, physics and a renderer |
+| server | ECS and physics simulate without UI, Vulkan and a window |
+| compute | a compute shader gives a checked result without a scene |
+| 2D game | window, input and drawing work without 3D physics and `Scene3d` |
+| 3D game | a feature of the program takes the place of `Scene3d` through the public API; the editor is not in the build |
+
+- [ ] **Cost of what does not change.** Each frame `extract` goes over all meshes and looks each up in a `BTreeMap`, also
+      where nothing moved, though only changes are sent. The physics module gathers all bodies in each step in the same way.
+      Measure first: 100 000 objects, and a million as a test of strength, with 0 %, 1 % and 100 % of them moving; median
+      and 95th percentile of each part. The goal is a cost that follows what changes, not what is there. Limits for
+      regressions come after repeated runs.
+
+- [ ] **Slanted objects.** `large()` in `extract.rs` splits the matrix of the world into a place, a turn and a scale. Of a child that is
+      turned under a parent with an uneven scale the shape is wrong then, and nothing says so. The renderer gets a way to take the whole matrix first (its M6a);
+      then the engine passes it on. Physics says in an error or a warning which shapes it cannot take so.
+- [ ] **Large worlds.** `GlobalTransform` is `f32`: 1000 km from the origin its step is 6 cm, and the `f64` of the renderer cannot bring that
+      back. The direction is places in `f64` in the runtime (its DECISIONS #55, M3), measured first; the engine passes them
+      on to the renderer and physics. Test: a movement of 1 cm at the origin and 1000 km away looks the same.
+- [ ] **A budget in bytes for `ScreenCapture`.** It keeps up to 8 frames that nobody took: 253 MiB at 3840 by 2160. The program sets the budget;
+      what is over it is dropped, the oldest first as now, and counted.
+
+For each build the tree of dependencies, the time of a clean build, the size of the program, its start and its memory are
+written down before the first change, with the versions and the machine.
+
 ## Decided for after the components (2026-12-25)
 
 The owner's decisions; no stage is assigned yet. The components come first.
