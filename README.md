@@ -18,6 +18,9 @@ runtime and the editor stay libraries that never depend on this repository (DECI
 pragma has to be **flexible, reliable, and as fast as possible in all scenarios** (DECISIONS #43).
 This stands above single features and holds for the engine and every component.
 
+Our tools do not tie your hands. We give you a hammer and chisels, and if your project needs a
+pickaxe, you can join them into one: the parts are small, work alone, and fit together.
+
 - **Flexible.** Whatever comes with the engine is a ready choice, not a duty. You can leave it out or
   replace it through the public API. You choose the look, the target hardware and the quality of your
   project, and the engine never lowers a chosen setting silently.
